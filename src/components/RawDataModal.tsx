@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import type { DataRow } from '../types/fairpay';
-import { formatIntegerId } from '../lib/format';
+import type { CurrencyCode, DataRow } from '../types/fairpay';
+import { formatCurrencyFull, formatIntegerId } from '../lib/format';
 
 interface RawDataModalProps {
   open: boolean;
@@ -9,6 +9,8 @@ interface RawDataModalProps {
   datasetName: string;
   columns: string[];
   rows: DataRow[];
+  currency?: CurrencyCode;
+  salaryCol?: string;
 }
 
 const PAGE_SIZE = 20;
@@ -19,6 +21,8 @@ export function RawDataModal({
   datasetName,
   columns,
   rows,
+  currency = 'USD',
+  salaryCol,
 }: RawDataModalProps) {
   const [search, setSearch] = useState('');
   const [sortCol, setSortCol] = useState<string | null>(null);
@@ -174,7 +178,9 @@ export function RawDataModal({
                     {columns.map((col) => {
                       const val = row[col];
                       const isNumeric = typeof val === 'number';
-                      const isPay = /pay|salary|bonus|gaji/i.test(col) && isNumeric;
+                      const isPay =
+                        isNumeric &&
+                        (col === salaryCol || /pay|salary|bonus|gaji|upah|tunjangan|income|comp/i.test(col));
                       return (
                         <td
                           key={col}
@@ -183,7 +189,7 @@ export function RawDataModal({
                           }`}
                         >
                           {isPay
-                            ? `$${Math.round(val as number).toLocaleString('en-US')}`
+                            ? formatCurrencyFull(val as number, currency)
                             : val === null || val === undefined || val === ''
                               ? '—'
                               : String(val)}

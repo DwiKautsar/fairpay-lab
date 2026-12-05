@@ -38,8 +38,47 @@ export function parseNumericValue(val: string | number | null | undefined): numb
   if (typeof val === 'number') {
     return Number.isFinite(val) ? val : null;
   }
-  const cleaned = String(val).replace(/[$,\s]/g, '').trim();
+  const raw = String(val).trim();
+  if (!raw) return null;
+
+  const hasIdOrEuCurrency = /(?:rp\.?|idr|eur|€)/i.test(raw);
+  // Strip currency codes, symbols, and whitespace while keeping digits, signs, dots, and commas
+  let cleaned = raw
+    .replace(/\b(?:idr|usd|eur|gbp|sgd|myr|aud|jpy|cny|rmb|inr|krw|rp|rm)\b/gi, '')
+    .replace(/[Rp$€£¥₹₩\s]/g, '')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+
   if (!cleaned) return null;
+
+  const dotCount = (cleaned.match(/\./g) ?? []).length;
+  const commaCount = (cleaned.match(/,/g) ?? []).length;
+
+  if (dotCount > 0 && commaCount > 0) {
+    // Whichever separator appears last is the decimal mark
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      cleaned = cleaned.replace(/,/g, '');
+    }
+  } else if (dotCount > 1) {
+    // Multiple dots (e.g. 8.500.000) => thousands separators
+    cleaned = cleaned.replace(/\./g, '');
+  } else if (commaCount > 1) {
+    // Multiple commas (e.g. 1,250,000) => thousands separators
+    cleaned = cleaned.replace(/,/g, '');
+  } else if (commaCount === 1) {
+    const [, afterComma] = cleaned.split(',');
+    // 3 digits after single comma (e.g. 72,500) => thousands; otherwise decimal (e.g. 4,5)
+    cleaned = afterComma.length === 3 ? cleaned.replace(',', '') : cleaned.replace(',', '.');
+  } else if (dotCount === 1 && hasIdOrEuCurrency) {
+    const [, afterDot] = cleaned.split('.');
+    // Explicit Rp/EUR string like "Rp 850.000" => thousands separator
+    if (afterDot.length === 3) {
+      cleaned = cleaned.replace('.', '');
+    }
+  }
+
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -966,6 +1005,7 @@ export function runPolicySimulation(
   }
 
   const overallMedian = median(beforeSalaries);
+  const minSalaryFloor = Math.max(1, Math.min(...beforeSalaries) * 0.5);
   const maxExp = Math.max(1, ...records.map((r) => r.experience));
   const subRate = Math.max(0, Math.min(30, subsidyPct)) / 100;
   const loyRate = Math.max(0, Math.min(20, loyaltyPct)) / 100;
@@ -1036,7 +1076,7 @@ export function runPolicySimulation(
 
     return {
       ...r,
-      salary: Math.max(20000, Math.round(adjusted)),
+      salary: Math.max(minSalaryFloor, Math.round(adjusted)),
     };
   });
 
@@ -1062,7 +1102,7 @@ export function runPolicySimulation(
         : item.r.salary;
     bandedRecords[item.idx] = {
       ...item.r,
-      salary: Math.max(25000, blendedSalary),
+      salary: Math.max(minSalaryFloor, blendedSalary),
     };
   }
 
@@ -1091,7 +1131,7 @@ export function runPolicySimulation(
     const harmonized = Math.round(gs.med + (r.salary - gs.med) * desiredRatio);
     return {
       ...r,
-      salary: Math.max(25000, harmonized),
+      salary: Math.max(minSalaryFloor, harmonized),
     };
   });
 
@@ -1147,8 +1187,8 @@ export function predictCandidateOffer(
 ): CandidateOfferResult {
   const safeYears = Math.max(0, Math.min(45, Number.isFinite(years) ? years : 0));
   const rawPred = linearity.intercept + linearity.slope * safeYears;
-  const predictedSalary = Math.max(20000, rawPred);
-  // Fair offer corridor: ±6% or ±0.35 * residualStdError (clamped to ±5%..±9% for HR offer band practicality)
+  const predictedSalary = Math.max(1, rawPred);
+  // Fair offer corridor: ±5.5%..±9% based on residualStdError
   const halfBand = Math.max(
     predictedSalary * 0.055,
     Math.min(predictedSalary * 0.09, linearity.residualStdError * 0.35)
@@ -1156,7 +1196,7 @@ export function predictCandidateOffer(
   return {
     years: safeYears,
     predictedSalary,
-    lowerBound: Math.max(18000, predictedSalary - halfBand),
+    lowerBound: Math.max(0, predictedSalary - halfBand),
     upperBound: predictedSalary + halfBand,
   };
 }

@@ -1,9 +1,12 @@
 import type {
+  CurrencyCode,
   DepartmentStat,
   HomogeneityResult,
   NormalityResult,
   SimulationResult,
 } from '../types/fairpay';
+import { computeNiceAxisBounds } from './currency';
+import { formatBudgetK, formatSalaryK, formatSalaryKWhole } from './format';
 
 function createHiDpiCanvas(width: number, height: number, scale = 2) {
   const canvas = document.createElement('canvas');
@@ -62,7 +65,10 @@ function roundRectPath(
 /**
  * Chart 1: Horizontal Bar Chart — Gaji Rata-Rata per Divisi
  */
-export function renderDepartmentBarChartPng(departments: DepartmentStat[]): string | null {
+export function renderDepartmentBarChartPng(
+  departments: DepartmentStat[],
+  currency: CurrencyCode = 'USD'
+): string | null {
   if (typeof document === 'undefined' || departments.length === 0) return null;
   const items = departments.slice(0, 7);
   const width = 680;
@@ -75,12 +81,12 @@ export function renderDepartmentBarChartPng(departments: DepartmentStat[]): stri
     ctx,
     'DISTRIBUSI KOMPENSASI',
     'Gaji Rata-Rata per Divisi',
-    'Perbandingan rata-rata gaji tahunan (USD) dan jumlah karyawan aktif per unit'
+    `Perbandingan rata-rata gaji (${currency}) dan jumlah karyawan aktif per unit`
   );
 
   const colors = ['#1562FF', '#0F9D78', '#E8920A', '#7C5DFA', '#E84545', '#0EA5E9', '#14B8A6'];
-  const maxVal = Math.max(...items.map((d) => d.meanSalary), 10000);
-  const axisMax = Math.ceil(maxVal / 25000) * 25000 || 100000;
+  const maxVal = Math.max(...items.map((d) => d.meanSalary), 1);
+  const { yMax: axisMax } = computeNiceAxisBounds(0, maxVal, true);
 
   const labelX = 24;
   const barX = 165;
@@ -103,7 +109,7 @@ export function renderDepartmentBarChartPng(departments: DepartmentStat[]): stri
     ctx.fillStyle = '#94A3B8';
     ctx.font = '500 10.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`$${Math.round(val / 1000)}k`, gx, startY + items.length * rowStep + 8);
+    ctx.fillText(formatSalaryKWhole(val, currency), gx, startY + items.length * rowStep + 8);
   }
   ctx.textAlign = 'left';
 
@@ -131,7 +137,7 @@ export function renderDepartmentBarChartPng(departments: DepartmentStat[]): stri
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(`$${Math.round(d.meanSalary / 1000)}k`, barX + w - 8, y + 16);
+    ctx.fillText(formatSalaryKWhole(d.meanSalary, currency), barX + w - 8, y + 16);
 
     // Headcount right label
     ctx.fillStyle = '#64748B';
@@ -148,7 +154,8 @@ export function renderDepartmentBarChartPng(departments: DepartmentStat[]): stri
  */
 export function renderNormalityHistogramPng(
   normalityRaw: NormalityResult,
-  normalityLog: NormalityResult
+  normalityLog: NormalityResult,
+  currency: CurrencyCode = 'USD'
 ): string | null {
   if (typeof document === 'undefined' || normalityRaw.histogram.length === 0) return null;
   const width = 680;
@@ -215,7 +222,7 @@ export function renderNormalityHistogramPng(
       ctx.fillStyle = '#64748B';
       ctx.font = '500 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`$${Math.round(b.mid / 1000)}k`, bx + barW / 2, chartB + 18);
+      ctx.fillText(formatSalaryKWhole(b.mid, currency), bx + barW / 2, chartB + 18);
     }
   });
   ctx.textAlign = 'left';
@@ -255,7 +262,8 @@ export function renderNormalityHistogramPng(
  */
 export function renderGroupBoxplotChartPng(
   homogeneity: HomogeneityResult,
-  groupColumnLabel: string
+  groupColumnLabel: string,
+  currency: CurrencyCode = 'USD'
 ): string | null {
   if (typeof document === 'undefined' || homogeneity.groups.length === 0) return null;
   const groups = homogeneity.groups.slice(0, 6);
@@ -275,9 +283,8 @@ export function renderGroupBoxplotChartPng(
 
   const minRaw = Math.min(...groups.map((g) => g.min));
   const maxRaw = Math.max(...groups.map((g) => g.max));
-  const yMin = Math.max(0, Math.floor(minRaw / 20000) * 20000);
-  const yMax = Math.ceil(maxRaw / 20000) * 20000 || 120000;
-  const ySpan = Math.max(yMax - yMin, 10000);
+  const { yMin, yMax } = computeNiceAxisBounds(minRaw, maxRaw, false);
+  const ySpan = Math.max(yMax - yMin, 1);
 
   const chartL = 66;
   const chartR = width - 32;
@@ -300,7 +307,7 @@ export function renderGroupBoxplotChartPng(
     ctx.fillStyle = '#94A3B8';
     ctx.font = '500 10px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(`$${Math.round(v / 1000)}k`, chartL - 10, gy + 3);
+    ctx.fillText(formatSalaryKWhole(v, currency), chartL - 10, gy + 3);
   }
 
   const palette = ['#1562FF', '#7C3AED', '#0F9D78', '#E8920A', '#E84545', '#0EA5E9'];
@@ -354,7 +361,7 @@ export function renderGroupBoxplotChartPng(
 
     ctx.fillStyle = '#64748B';
     ctx.font = '500 10px "JetBrains Mono", monospace';
-    ctx.fillText(`n=${g.count} · med $${(g.median / 1000).toFixed(1)}k`, cx, chartB + 36);
+    ctx.fillText(`n=${g.count} · med ${formatSalaryK(g.median, 1, currency)}`, cx, chartB + 36);
   });
   ctx.textAlign = 'left';
 
@@ -364,7 +371,10 @@ export function renderGroupBoxplotChartPng(
 /**
  * Chart 4: Policy Simulation Before vs After Comparison
  */
-export function renderSimulationComparisonPng(simulation: SimulationResult): string | null {
+export function renderSimulationComparisonPng(
+  simulation: SimulationResult,
+  currency: CurrencyCode = 'USD'
+): string | null {
   if (typeof document === 'undefined') return null;
   const width = 680;
   const height = 320;
@@ -376,7 +386,7 @@ export function renderSimulationComparisonPng(simulation: SimulationResult): str
     ctx,
     'UJI 03 · LABORATORIUM KEBIJAKAN',
     'Simulasi Kebijakan: Sebelum vs Sesudah',
-    `Subsidi Bawah +${simulation.subsidyPct}%  |  Bonus Pengalaman +${simulation.loyaltyPct}%  |  Estimasi +$${Math.round(simulation.additionalBudget / 1000)}k/tahun`
+    `Subsidi Bawah +${simulation.subsidyPct}%  |  Bonus Pengalaman +${simulation.loyaltyPct}%  |  Estimasi +${formatBudgetK(simulation.additionalBudget, currency)}/tahun`
   );
 
   // Two side-by-side panels: Left = p-value tests (Shapiro & Levene), Right = Pay Gap %

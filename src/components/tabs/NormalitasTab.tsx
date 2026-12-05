@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Info } from 'lucide-react';
-import type { NormalityResult, TabId } from '../../types/fairpay';
-import { formatDecimalComma, formatIntegerId, formatPValueFull } from '../../lib/format';
+import type { CurrencyCode, NormalityResult, TabId } from '../../types/fairpay';
+import {
+  formatCurrencyAxisLabel,
+  formatDecimalComma,
+  formatIntegerId,
+  formatPValueFull,
+  formatSalaryK,
+  formatSalaryKWhole,
+} from '../../lib/format';
 import { FormulaInfoButton } from '../FormulaInfoButton';
 import { RevealUp, TypingHeading } from '../MotionPrimitives';
 
@@ -10,6 +17,7 @@ interface NormalitasTabProps {
   normalityRaw: NormalityResult;
   normalityLog: NormalityResult;
   logTransform: boolean;
+  currency: CurrencyCode;
   onToggleLogTransform: () => void;
   onNavigateTab?: (tab: TabId) => void;
 }
@@ -18,6 +26,7 @@ export function NormalitasTab({
   normalityRaw,
   normalityLog,
   logTransform,
+  currency,
   onToggleLogTransform,
   onNavigateTab,
 }: NormalitasTabProps) {
@@ -65,8 +74,8 @@ export function NormalitasTab({
     const label = logTransform
       ? val.toFixed(1)
       : idx === 4
-        ? `${Math.round(val / 1000)}+`
-        : `${Math.round(val / 1000)}`;
+        ? `${formatSalaryKWhole(val, currency)}+`
+        : formatSalaryKWhole(val, currency);
     return {
       x: histPad.left + t * plotW,
       label,
@@ -228,7 +237,7 @@ export function NormalitasTab({
               </h2>
             </div>
             <div className="text-right font-mono text-[11.5px] text-[#94A3B8] whitespace-nowrap">
-              {logTransform ? 'Skala ln(USD)' : 'USD · ribuan'}
+              {formatCurrencyAxisLabel(currency, logTransform)}
             </div>
           </div>
 
@@ -238,7 +247,7 @@ export function NormalitasTab({
                 <div>
                   {logTransform
                     ? `${bins[hoveredBin].x0.toFixed(2)} – ${bins[hoveredBin].x1.toFixed(2)}`
-                    : `$${Math.round(bins[hoveredBin].x0 / 1000)}k – $${Math.round(bins[hoveredBin].x1 / 1000)}k`}
+                    : `${formatSalaryKWhole(bins[hoveredBin].x0, currency)} – ${formatSalaryKWhole(bins[hoveredBin].x1, currency)}`}
                 </div>
                 <div className="text-[#93C5FD]">
                   {formatIntegerId(bins[hoveredBin].count)} karyawan
@@ -346,7 +355,7 @@ export function NormalitasTab({
                   Observasi:{' '}
                   {logTransform
                     ? active.qqPoints[hoveredQQ].observed.toFixed(2)
-                    : `$${(active.qqPoints[hoveredQQ].observed / 1000).toFixed(1)}k`}
+                    : formatSalaryK(active.qqPoints[hoveredQQ].observed, 1, currency)}
                 </div>
               </div>
             )}

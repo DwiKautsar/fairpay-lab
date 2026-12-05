@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { BUILTIN_DATASETS } from './datasets';
+import { detectDatasetCurrency } from './currency';
+import { formatBudgetK, formatCurrencyFull, formatSalaryK } from './format';
 import {
   extractCleanedRecords,
   leveneTest,
+  parseNumericValue,
   predictCandidateOffer,
   runFullAnalysis,
   runPolicySimulation,
@@ -121,7 +124,8 @@ test('Python stats_engine.py CLI agrees with TypeScript Shapiro-Wilk and Levene 
   const wanita = ds.rows.filter((r) => r.Gender === 'Wanita').map((r) => Number(r.BasePay));
   const tsLevene = leveneTest([pria, wanita]);
 
-  const pyOut = execFileSync('python3', ['api/stats_engine.py'], {
+  const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+  const pyOut = execFileSync(pythonCmd, ['api/stats_engine.py'], {
     input: JSON.stringify({ action: 'analyze', salaries, groups }),
     encoding: 'utf-8',
   });
@@ -131,4 +135,35 @@ test('Python stats_engine.py CLI agrees with TypeScript Shapiro-Wilk and Levene 
   assert.ok(Math.abs(py.shapiroRaw.pValue - tsShapiro.pValue) < 1e-4);
   assert.ok(Math.abs(py.levene.fStatistic - tsLevene.fStatistic) < 1e-4);
   assert.ok(Math.abs(py.levene.pValue - tsLevene.pValue) < 1e-4);
+});
+
+test('Multi-currency parser, auto-detection, and formatter handle IDR, EUR, GBP, MYR, and USD', () => {
+  assert.equal(parseNumericValue('Rp 8.500.000'), 8500000);
+  assert.equal(parseNumericValue('Rp 12.500.000,50'), 12500000.5);
+  assert.equal(parseNumericValue('IDR 15.000.000'), 15000000);
+  assert.equal(parseNumericValue('€55,000.25'), 55000.25);
+  assert.equal(parseNumericValue('£48,200'), 48200);
+  assert.equal(parseNumericValue('RM 8,500'), 8500);
+  assert.equal(parseNumericValue('4,5'), 4.5);
+
+  const idrRows = [
+    { Gaji: 'Rp 8.500.000', Gender: 'Pria' },
+    { Gaji: 'Rp 12.000.000', Gender: 'Wanita' },
+  ];
+  assert.equal(detectDatasetCurrency(idrRows, 'Gaji'), 'IDR');
+
+  const idrPlainRows = [
+    { Gaji_Bulanan: 7500000, Gender: 'Pria' },
+    { Gaji_Bulanan: 11200000, Gender: 'Wanita' },
+  ];
+  assert.equal(detectDatasetCurrency(idrPlainRows, 'Gaji_Bulanan'), 'IDR');
+
+  const eurRows = [{ Salary: '€52,000', Gender: 'Pria' }];
+  assert.equal(detectDatasetCurrency(eurRows, 'Salary'), 'EUR');
+
+  assert.equal(formatSalaryK(8_500_000, 1, 'IDR'), 'Rp 8,5 jt');
+  assert.equal(formatBudgetK(1_250_000_000, 'IDR'), 'Rp 1,3 M');
+  assert.equal(formatCurrencyFull(8_500_000, 'IDR'), 'Rp 8.500.000');
+  assert.equal(formatSalaryK(72_500, 1, 'EUR'), '€72.5k');
+  assert.equal(formatSalaryK(72_500, 1, 'USD'), '$72.5k');
 });

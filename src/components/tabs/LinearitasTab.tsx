@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
-import type { LinearityResult, TabId } from '../../types/fairpay';
+import type { CurrencyCode, LinearityResult, TabId } from '../../types/fairpay';
+import { computeNiceAxisBounds } from '../../lib/currency';
 import {
   formatDecimalComma,
   formatPValueFull,
@@ -14,12 +15,14 @@ import { RevealUp, TypingHeading } from '../MotionPrimitives';
 interface LinearitasTabProps {
   linearity: LinearityResult;
   experienceLabel: string;
+  currency: CurrencyCode;
   onNavigateTab?: (tab: TabId) => void;
 }
 
 export function LinearitasTab({
   linearity,
   experienceLabel,
+  currency,
   onNavigateTab,
 }: LinearitasTabProps) {
   const [hoveredPt, setHoveredPt] = useState<number | null>(null);
@@ -27,7 +30,7 @@ export function LinearitasTab({
   // Scatterplot + Linear vs Quadratic Regression SVG geometry
   const scW = 760;
   const scH = 290;
-  const scPad = { top: 18, right: 24, bottom: 42, left: 62 };
+  const scPad = { top: 18, right: 24, bottom: 42, left: 72 };
   const scPlotW = scW - scPad.left - scPad.right;
   const scPlotH = scH - scPad.top - scPad.bottom;
 
@@ -35,8 +38,9 @@ export function LinearitasTab({
     ...linearity.scatterPoints.map((p) => p.y),
     ...linearity.curvePoints.flatMap((c) => [c.yLinear, c.yQuadratic]),
   ];
-  const yMin = Math.max(0, Math.floor(Math.min(...allYs, 30000) / 20000) * 20000);
-  const yMax = Math.max(yMin + 40000, Math.ceil(Math.max(...allYs, 120000) / 20000) * 20000);
+  const rawMinY = allYs.length ? Math.min(...allYs) : 0;
+  const rawMaxY = allYs.length ? Math.max(...allYs) : 100;
+  const { yMin, yMax } = computeNiceAxisBounds(rawMinY, rawMaxY, false);
   const xMin = Math.max(0, Math.floor(linearity.xMin));
   const xMax = Math.max(xMin + 1, Math.ceil(linearity.xMax));
 
@@ -182,22 +186,22 @@ export function LinearitasTab({
             <div>
               <div className="text-[11.5px] text-[#64748B]">Persamaan Regresi Linear</div>
               <div className="mt-1 font-mono text-[14px] sm:text-[15px] font-semibold text-[#0F172A] tabular-nums">
-                ŷ = {formatSalaryK(linearity.intercept, 1)} {slopeSign}{' '}
-                {formatSalaryK(Math.abs(linearity.slope), 1)}·X
+                ŷ = {formatSalaryK(linearity.intercept, 1, currency)} {slopeSign}{' '}
+                {formatSalaryK(Math.abs(linearity.slope), 1, currency)}·X
               </div>
             </div>
             <div>
               <div className="text-[11.5px] text-[#64748B]">Estimasi kenaikan / tahun</div>
               <div className="mt-1 font-mono text-[15px] sm:text-[16px] font-bold text-[#1562FF] tabular-nums">
                 {linearity.slope >= 0 ? '+' : '−'}
-                {formatSalaryK(Math.abs(linearity.slope), 1)}{' '}
+                {formatSalaryK(Math.abs(linearity.slope), 1, currency)}{' '}
                 <span className="font-sans text-[12px] font-normal text-[#64748B]">/ tahun</span>
               </div>
             </div>
             <div>
               <div className="text-[11.5px] text-[#64748B]">Residual Std. Error (SEE)</div>
               <div className="mt-1 font-mono text-[15px] sm:text-[16px] font-semibold text-[#0F172A] tabular-nums">
-                ±{formatSalaryK(linearity.residualStdError, 1)}
+                ±{formatSalaryK(linearity.residualStdError, 1, currency)}
               </div>
             </div>
           </div>
@@ -208,7 +212,7 @@ export function LinearitasTab({
               <div className="pointer-events-none absolute right-2 top-0 z-10 rounded-xl bg-[#0F172A] px-3 py-2 text-[11.5px] text-white shadow-lg font-mono tabular-nums">
                 <div>Pengalaman: {linearity.scatterPoints[hoveredPt].x.toFixed(1)} thn</div>
                 <div className="text-[#93C5FD]">
-                  Gaji: {formatSalaryK(linearity.scatterPoints[hoveredPt].y, 1)}
+                  Gaji: {formatSalaryK(linearity.scatterPoints[hoveredPt].y, 1, currency)}
                 </div>
                 <div className="text-[#CBD5E1] font-sans text-[11px]">
                   {linearity.scatterPoints[hoveredPt].group} ·{' '}
@@ -242,7 +246,7 @@ export function LinearitasTab({
                       textAnchor="end"
                       className="fill-[#94A3B8] font-mono text-[11px]"
                     >
-                      {formatSalaryKWhole(tick)}
+                      {formatSalaryKWhole(tick, currency)}
                     </text>
                   </g>
                 );

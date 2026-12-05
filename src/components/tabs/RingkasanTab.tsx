@@ -7,7 +7,8 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import type { AnalysisBundle, TabId } from '../../types/fairpay';
+import type { AnalysisBundle, CurrencyCode, TabId } from '../../types/fairpay';
+import { computeNiceAxisBounds } from '../../lib/currency';
 import {
   formatDecimalComma,
   formatIntegerId,
@@ -23,6 +24,7 @@ interface RingkasanTabProps {
   periodLabel: string;
   departmentLabel: string;
   groupLabel: string;
+  currency: CurrencyCode;
   onNavigateTab: (tab: TabId) => void;
   onOpenRawData: () => void;
 }
@@ -32,15 +34,16 @@ export function RingkasanTab({
   periodLabel,
   departmentLabel,
   groupLabel,
+  currency,
   onNavigateTab,
   onOpenRawData,
 }: RingkasanTabProps) {
   const { kpi, departments, normalityRaw, homogeneity, linearity } = analysis;
   const [hoveredDept, setHoveredDept] = useState<string | null>(null);
 
-  // Axis ceiling rounded nicely to nearest $25k above highest department mean (min $100k)
-  const highestDeptMean = Math.max(100000, ...departments.map((d) => d.meanSalary));
-  const axisMax = Math.ceil(highestDeptMean / 25000) * 25000;
+  // Dynamic nice axis ceiling for any currency magnitude (IDR, USD, EUR, etc.)
+  const highestDeptMean = Math.max(1, ...departments.map((d) => d.meanSalary));
+  const { yMax: axisMax } = computeNiceAxisBounds(0, highestDeptMean, true);
   const axisTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => axisMax * t);
 
   const isEquityWarning = !normalityRaw.isNormal || !homogeneity.isHomogeneous || kpi.groupGapPct >= 5;
@@ -115,7 +118,7 @@ export function RingkasanTab({
               <FormulaInfoButton formulaId="meanSalary" />
             </div>
             <div className="mt-1 font-mono text-[24px] sm:text-[26px] font-bold tracking-tight text-[#0F172A] tabular-nums">
-              {formatSalaryK(kpi.meanSalary, 1)}
+              {formatSalaryK(kpi.meanSalary, 1, currency)}
             </div>
             <div className="mt-0.5 text-[12px] text-[#94A3B8] tabular-nums">
               {meanAboveMedian ? '↑' : '↓'} {formatPercentComma(Math.abs(kpi.meanVsMedianPct), 1)} dari median
@@ -134,7 +137,7 @@ export function RingkasanTab({
               <FormulaInfoButton formulaId="medianSalary" />
             </div>
             <div className="mt-1 font-mono text-[24px] sm:text-[26px] font-bold tracking-tight text-[#0F172A] tabular-nums">
-              {formatSalaryK(kpi.medianSalary, 1)}
+              {formatSalaryK(kpi.medianSalary, 1, currency)}
             </div>
             <div className="mt-0.5 text-[12px] text-[#94A3B8]">Posisi tengah data</div>
           </div>
@@ -230,7 +233,7 @@ export function RingkasanTab({
                               }}
                             >
                               <span className="font-mono text-[11.5px] font-semibold text-white tabular-nums whitespace-nowrap">
-                                {formatSalaryKWhole(dept.meanSalary)}
+                                {formatSalaryKWhole(dept.meanSalary, currency)}
                               </span>
                             </motion.div>
                           </div>
@@ -252,7 +255,7 @@ export function RingkasanTab({
                 <div />
                 <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8] tabular-nums">
                   {axisTicks.map((tick, idx) => (
-                    <span key={idx}>{tick === 0 ? '$0' : formatSalaryKWhole(tick)}</span>
+                    <span key={idx}>{formatSalaryKWhole(tick, currency)}</span>
                   ))}
                 </div>
                 <div className="hidden sm:block" />

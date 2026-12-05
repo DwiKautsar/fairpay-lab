@@ -2,6 +2,19 @@ export type TabId = 'ringkasan' | 'normalitas' | 'homogenitas' | 'linearitas' | 
 
 export type DatasetKey = 'none' | 'glassdoor' | 'employee_salary' | 'custom';
 
+export type CurrencyCode =
+  | 'IDR'
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'SGD'
+  | 'MYR'
+  | 'AUD'
+  | 'JPY'
+  | 'CNY'
+  | 'INR'
+  | 'KRW';
+
 export interface DataRow {
   [key: string]: string | number | null | undefined;
 }
@@ -19,6 +32,7 @@ export interface DatasetBundle {
   shortName: string;
   periodLabel: string;
   sourceLabel: string;
+  currency?: CurrencyCode;
   columns: string[];
   rows: DataRow[];
   defaultMapping: ColumnMapping;

@@ -2,11 +2,15 @@ import type ExcelJS from 'exceljs';
 import type {
   AnalysisBundle,
   ColumnMapping,
+  CurrencyCode,
   DataRow,
   DatasetBundle,
   SimulationResult,
 } from '../types/fairpay';
 import { detectColumnMapping } from './datasets';
+import { detectDatasetCurrency, getCurrencyConfig } from './currency';
+import { formatCurrencyFull } from './format';
+import { parseNumericValue } from './statistics';
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -99,12 +103,34 @@ export async function parseUploadedSpreadsheet(file: File): Promise<DatasetBundl
   const defaultMapping = detectColumnMapping(columns, rawRows);
   const cleanName = file.name.replace(/\.(csv|xlsx|xls)$/i, '');
 
+  // Extract Excel cell number formats & formatted text on salary column for accurate currency detection
+  const excelNumFmts: string[] = [];
+  const formattedSamples: string[] = [];
+  const salaryColIdx = columns.indexOf(defaultMapping.salaryCol);
+  if (salaryColIdx >= 0) {
+    const sampleLimit = Math.min(rawRows.length, 60);
+    for (let r = 1; r <= sampleLimit; r++) {
+      const addr = XLSX.utils.encode_cell({ r, c: salaryColIdx });
+      const cell = sheet[addr];
+      if (!cell) continue;
+      if (typeof cell.z === 'string' && cell.z) excelNumFmts.push(cell.z);
+      if (typeof cell.w === 'string' && cell.w) formattedSamples.push(cell.w);
+    }
+  }
+
+  const detectedCurrency = detectDatasetCurrency(rawRows, defaultMapping.salaryCol, {
+    fileName: file.name,
+    excelNumFmts,
+    formattedSamples,
+  });
+
   return {
     key: 'custom',
     name: cleanName,
     shortName: cleanName.length > 22 ? `${cleanName.slice(0, 20)}…` : cleanName,
     periodLabel: 'Dataset Unggahan',
     sourceLabel: file.name,
+    currency: detectedCurrency,
     columns,
     rows: rawRows,
     defaultMapping,
@@ -216,6 +242,7 @@ export async function downloadExcelTemplate(): Promise<void> {
 export interface ExportAuditReportParams {
   datasetName: string;
   mapping: ColumnMapping;
+  currency?: CurrencyCode;
   analysis: AnalysisBundle;
   simulation: SimulationResult;
   candidateYears: number;
@@ -232,10 +259,10 @@ function computeSimulatedRowMetrics(
   subsidyPct: number,
   loyaltyPct: number
 ) {
-  const rawSalary = Number(String(row[mapping.salaryCol] ?? '').replace(/[^0-9.-]/g, ''));
-  const salary = Number.isFinite(rawSalary) ? rawSalary : 0;
-  const rawExp = Number(String(row[mapping.experienceCol] ?? '').replace(/[^0-9.-]/g, ''));
-  const exp = Number.isFinite(rawExp) ? Math.max(0, rawExp) : 0;
+  const rawSalary = parseNumericValue(row[mapping.salaryCol]);
+  const salary = rawSalary !== null ? rawSalary : 0;
+  const rawExp = parseNumericValue(row[mapping.experienceCol]);
+  const exp = rawExp !== null ? Math.max(0, rawExp) : 0;
 
   const subsidyMultiplier = salary > 0 && salary < medianSalary ? 1 + subsidyPct / 100 : 1;
   const experienceFactor = Math.min(exp / 10, 1.5);
@@ -261,6 +288,7 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   const {
     datasetName,
     mapping,
+    currency = 'USD',
     analysis,
     simulation,
     candidateYears,
@@ -269,6 +297,8 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     offerUpper,
     rows,
   } = params;
+  const currCfg = getCurrencyConfig(currency);
+  const deltaNumFmt = `+${currCfg.excelNumFmt};-${currCfg.excelNumFmt};0`;
 
   const [
     { default: ExcelJS },
@@ -289,10 +319,10 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   });
 
   // Render high-DPI PNG charts cleanly from live analysis data
-  const deptChartPng = renderDepartmentBarChartPng(analysis.departments);
-  const normChartPng = renderNormalityHistogramPng(analysis.normalityRaw, analysis.normalityLog);
-  const boxChartPng = renderGroupBoxplotChartPng(analysis.homogeneity, mapping.groupCol);
-  const simChartPng = renderSimulationComparisonPng(simulation);
+  const deptChartPng = renderDepartmentBarChartPng(analysis.departments, currency);
+  const normChartPng = renderNormalityHistogramPng(analysis.normalityRaw, analysis.normalityLog, currency);
+  const boxChartPng = renderGroupBoxplotChartPng(analysis.homogeneity, mapping.groupCol, currency);
+  const simChartPng = renderSimulationComparisonPng(simulation, currency);
 
   // =========================================================================
   // SHEET 1: Ringkasan_Eksekutif (KPI + Embedded Bar Chart per Divisi)
@@ -320,8 +350,8 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     ['Kolom Divisi', mapping.departmentCol, 'Pengelompokan rata-rata divisi'],
     ['Kolom Pengalaman (X)', mapping.experienceCol, 'Prediktor regresi linearitas'],
     ['Total Karyawan Valid', analysis.kpi.validRows, `${analysis.kpi.droppedRows} baris tidak valid dikeluarkan`],
-    ['Rata-Rata Gaji (USD)', Math.round(analysis.kpi.meanSalary), `${analysis.kpi.meanVsMedianPct >= 0 ? '+' : ''}${analysis.kpi.meanVsMedianPct.toFixed(1)}% dibanding median`],
-    ['Median Gaji (USD)', Math.round(analysis.kpi.medianSalary), 'Nilai tengah distribusi gaji'],
+    [`Rata-Rata Gaji (${currency})`, Math.round(analysis.kpi.meanSalary), `${analysis.kpi.meanVsMedianPct >= 0 ? '+' : ''}${analysis.kpi.meanVsMedianPct.toFixed(1)}% dibanding median`],
+    [`Median Gaji (${currency})`, Math.round(analysis.kpi.medianSalary), 'Nilai tengah distribusi gaji'],
     ['Kesenjangan Median Kelompok (%)', Number(analysis.kpi.groupGapPct.toFixed(2)), analysis.kpi.groupGapPct <= 5 ? 'Dalam ambang wajar (≤ 5%)' : 'Perlu ditinjau (> 5%)'],
     ['Skewness Distribusi', Number(analysis.kpi.skewness.toFixed(4)), analysis.kpi.skewness > 0.25 ? 'Miring ke kanan (ekor gaji tinggi)' : 'Relatif simetris'],
     ['Rasio Sebaran Varians', Number(analysis.kpi.varianceRatio.toFixed(2)), `${analysis.kpi.widerVarianceGroup} lebih lebar ${analysis.kpi.varianceRatio.toFixed(1)}×`],
@@ -331,8 +361,8 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   ];
   summaryRows.forEach((r) => wsSummary.addRow(r));
   styleDataRows(wsSummary, 5, 4 + summaryRows.length);
-  wsSummary.getCell('B11').numFmt = '$#,##0';
-  wsSummary.getCell('B12').numFmt = '$#,##0';
+  wsSummary.getCell('B11').numFmt = currCfg.excelNumFmt;
+  wsSummary.getCell('B12').numFmt = currCfg.excelNumFmt;
   wsSummary.getCell('B13').numFmt = '0.00"%"';
 
   if (deptChartPng) {
@@ -410,7 +440,7 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
       Number(analysis.linearity.pDeviation.toFixed(5)),
       analysis.linearity.isLinear ? 'Cukup Linear' : 'Terindikasi Plateau / Non-Linear',
       analysis.kpi.validRows,
-      `Kenaikan rata-rata ~$${Math.round(analysis.linearity.slope).toLocaleString('id-ID')}/tahun pengalaman.`,
+      `Kenaikan rata-rata ~${formatCurrencyFull(analysis.linearity.slope, currency)}/tahun pengalaman.`,
     ],
   ];
   testRows.forEach((r) => wsTests.addRow(r));
@@ -498,7 +528,7 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
       simulation.gapPassed ? 'Lolos (<= 5%)' : 'Belum Lolos',
     ],
     [
-      'Estimasi Tambahan Anggaran (USD/tahun)',
+      `Estimasi Tambahan Anggaran (${currency}/tahun)`,
       0,
       Math.round(simulation.additionalBudget),
       `+${simulation.budgetPctIncrease.toFixed(1)}% dari payroll`,
@@ -506,13 +536,13 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     [
       `Kalkulator Tawaran (${candidateYears} thn pengalaman)`,
       Math.round(offerLower),
-      `${Math.round(offerLower).toLocaleString('id-ID')} – ${Math.round(offerUpper).toLocaleString('id-ID')} (Tengah: $${Math.round(offerMid).toLocaleString('id-ID')})`,
+      `${formatCurrencyFull(offerLower, currency)} – ${formatCurrencyFull(offerUpper, currency)} (Tengah: ${formatCurrencyFull(offerMid, currency)})`,
       'Berbasis Garis Regresi',
     ],
   ];
   simRows.forEach((r) => wsSim.addRow(r));
   styleDataRows(wsSim, 5, 4 + simRows.length);
-  wsSim.getCell('C10').numFmt = '$#,##0';
+  wsSim.getCell('C10').numFmt = currCfg.excelNumFmt;
 
   if (simChartPng) {
     const imgId = wb.addImage({ base64: simChartPng, extension: 'png' });
@@ -537,13 +567,13 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   wsBreakdown.getRow(4).values = [
     'Divisi',
     'Jumlah Karyawan',
-    'Rata-Rata Gaji (USD)',
-    'Median Gaji (USD)',
+    `Rata-Rata Gaji (${currency})`,
+    `Median Gaji (${currency})`,
     '',
     `Kelompok (${mapping.groupCol})`,
     'Jumlah',
-    'Min / Q1 / Median / Q3 / Max (USD)',
-    'Std Dev (USD)',
+    `Min / Q1 / Median / Q3 / Max (${currency})`,
+    `Std Dev (${currency})`,
   ];
   styleHeaderRow(wsBreakdown.getRow(4));
   wsBreakdown.columns = [
@@ -571,16 +601,16 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
       g ? g.group : '',
       g ? g.count : '',
       g
-        ? `$${Math.round(g.min).toLocaleString('id-ID')} / $${Math.round(g.q1).toLocaleString('id-ID')} / $${Math.round(g.median).toLocaleString('id-ID')} / $${Math.round(g.q3).toLocaleString('id-ID')} / $${Math.round(g.max).toLocaleString('id-ID')}`
+        ? `${formatCurrencyFull(g.min, currency)} / ${formatCurrencyFull(g.q1, currency)} / ${formatCurrencyFull(g.median, currency)} / ${formatCurrencyFull(g.q3, currency)} / ${formatCurrencyFull(g.max, currency)}`
         : '',
       g ? Math.round(g.stdDev) : '',
     ]);
     if (d) {
-      row.getCell(3).numFmt = '$#,##0';
-      row.getCell(4).numFmt = '$#,##0';
+      row.getCell(3).numFmt = currCfg.excelNumFmt;
+      row.getCell(4).numFmt = currCfg.excelNumFmt;
     }
     if (g) {
-      row.getCell(9).numFmt = '$#,##0';
+      row.getCell(9).numFmt = currCfg.excelNumFmt;
     }
   }
   styleDataRows(wsBreakdown, 5, 4 + maxBreakdownLen);
@@ -593,10 +623,13 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   });
   const cappedRows = rows.slice(0, 10000);
   const originalCols = Object.keys(cappedRows[0] ?? {});
+  const colAktual = `Gaji_Aktual_${currency}`;
+  const colSimulasi = `Gaji_Simulasi_${currency}`;
+  const colSelisih = `Selisih_Simulasi_${currency}`;
   const extraCols = [
-    'Gaji_Aktual_USD',
-    'Gaji_Simulasi_USD',
-    'Selisih_Simulasi_USD',
+    colAktual,
+    colSimulasi,
+    colSelisih,
     'Kenaikan_Simulasi_Pct',
     'Di_Bawah_Median',
   ];
@@ -617,9 +650,9 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     );
     wsData.addRow({
       ...row,
-      Gaji_Aktual_USD: sim.actualSalary,
-      Gaji_Simulasi_USD: sim.simulatedSalary,
-      Selisih_Simulasi_USD: sim.delta,
+      [colAktual]: sim.actualSalary,
+      [colSimulasi]: sim.simulatedSalary,
+      [colSelisih]: sim.delta,
       Kenaikan_Simulasi_Pct: sim.pctIncrease,
       Di_Bawah_Median: sim.belowMedian,
     });
@@ -627,9 +660,9 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
 
   styleHeaderRow(wsData.getRow(1));
   styleDataRows(wsData, 2, cappedRows.length + 1);
-  wsData.getColumn('Gaji_Aktual_USD').numFmt = '$#,##0';
-  wsData.getColumn('Gaji_Simulasi_USD').numFmt = '$#,##0';
-  wsData.getColumn('Selisih_Simulasi_USD').numFmt = '+$#,##0;-$#,##0;$0';
+  wsData.getColumn(colAktual).numFmt = currCfg.excelNumFmt;
+  wsData.getColumn(colSimulasi).numFmt = currCfg.excelNumFmt;
+  wsData.getColumn(colSelisih).numFmt = deltaNumFmt;
   wsData.getColumn('Kenaikan_Simulasi_Pct').numFmt = '0.00"%"';
   wsData.autoFilter = {
     from: { row: 1, column: 1 },
@@ -660,17 +693,17 @@ function escapeCsvCell(value: unknown): string {
  * enriched with simulated policy salary, delta, and key audit benchmark columns.
  */
 export function exportAuditReportCsv(params: ExportAuditReportParams): void {
-  const { datasetName, mapping, analysis, simulation, rows } = params;
+  const { datasetName, mapping, currency = 'USD', analysis, simulation, rows } = params;
   const originalCols = Object.keys(rows[0] ?? {});
   const auditCols = [
-    'Gaji_Aktual_USD',
-    'Gaji_Simulasi_USD',
-    'Selisih_Simulasi_USD',
+    `Gaji_Aktual_${currency}`,
+    `Gaji_Simulasi_${currency}`,
+    `Selisih_Simulasi_${currency}`,
     'Kenaikan_Simulasi_Pct',
     'Di_Bawah_Median',
     'Subsidi_Simulasi_Pct',
     'Bonus_Loyalitas_Pct',
-    'Median_Dataset_USD',
+    `Median_Dataset_${currency}`,
     'Shapiro_W_Asli',
     'Shapiro_P_Asli',
     'Levene_F',

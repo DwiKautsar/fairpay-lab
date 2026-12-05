@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, RotateCcw, ShieldCheck } from 'lucide-react';
-import type { CandidateOfferResult, SimulationResult, TabId } from '../../types/fairpay';
+import type { CandidateOfferResult, CurrencyCode, SimulationResult, TabId } from '../../types/fairpay';
 import {
   formatBudgetK,
   formatPercentComma,
@@ -21,6 +21,7 @@ interface SimulasiTabProps {
   candidateYears: number;
   onChangeCandidateYears: (v: number) => void;
   candidateOffer: CandidateOfferResult;
+  currency: CurrencyCode;
   onNavigateTab?: (tab: TabId) => void;
 }
 
@@ -40,6 +41,7 @@ export function SimulasiTab({
   candidateYears,
   onChangeCandidateYears,
   candidateOffer,
+  currency,
   onNavigateTab,
 }: SimulasiTabProps) {
   const subProgress = (subsidyPct / 30) * 100;
@@ -214,7 +216,7 @@ export function SimulasiTab({
               </div>
               <div className="mt-1.5 flex items-baseline gap-2">
                 <span className="font-mono text-[28px] sm:text-[30px] font-bold tracking-tight text-[#0F172A] tabular-nums">
-                  {formatBudgetK(simulation.additionalBudget)}
+                  {formatBudgetK(simulation.additionalBudget, currency)}
                 </span>
                 <span className="text-[13px] text-[#64748B]">/tahun</span>
               </div>
@@ -442,11 +444,11 @@ export function SimulasiTab({
             <div className="border-t border-[#E6EAF2] pt-5 xl:border-t-0 xl:border-l xl:pl-7 xl:pt-0">
               <div className="text-[12.5px] font-medium text-[#64748B]">Rentang tawaran wajar</div>
               <div className="mt-1.5 font-mono text-[20px] sm:text-[22px] font-bold tracking-tight text-[#0C2B7E] tabular-nums whitespace-nowrap">
-                {formatSalaryK(candidateOffer.lowerBound, 1)} &ndash;{' '}
-                {formatSalaryK(candidateOffer.upperBound, 1)}
+                {formatSalaryK(candidateOffer.lowerBound, 1, currency)} &ndash;{' '}
+                {formatSalaryK(candidateOffer.upperBound, 1, currency)}
               </div>
               <div className="mt-1 text-[12.5px] text-[#94A3B8] tabular-nums">
-                Prediksi tengah {formatSalaryK(candidateOffer.predictedSalary, 1)}
+                Prediksi tengah {formatSalaryK(candidateOffer.predictedSalary, 1, currency)}
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
-import type { ActiveFilters, ColumnMapping } from '../types/fairpay';
+import type { ActiveFilters, ColumnMapping, CurrencyCode } from '../types/fairpay';
+import { CURRENCY_OPTIONS } from '../lib/currency';
 
 interface FilterModalProps {
   open: boolean;
@@ -8,6 +9,8 @@ interface FilterModalProps {
   columns: string[];
   mapping: ColumnMapping;
   onChangeMapping: (next: ColumnMapping) => void;
+  currency: CurrencyCode;
+  onChangeCurrency: (next: CurrencyCode) => void;
   availableDepartments: string[];
   availableGroups: string[];
   filters: ActiveFilters;
@@ -21,6 +24,8 @@ export function FilterModal({
   columns,
   mapping,
   onChangeMapping,
+  currency,
+  onChangeCurrency,
   availableDepartments,
   availableGroups,
   filters,
@@ -181,6 +186,27 @@ export function FilterModal({
                   {columns.map((c) => (
                     <option key={c} value={c}>
                       {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="map-currency"
+                  className="block text-[12.5px] font-medium text-[#334155] mb-1.5"
+                >
+                  Mata Uang Tampilan (Terdeteksi Otomatis dari Dataset)
+                </label>
+                <select
+                  id="map-currency"
+                  value={currency}
+                  onChange={(e) => onChangeCurrency(e.target.value as CurrencyCode)}
+                  className="w-full rounded-xl border border-[#DDE3EE] bg-[#F8FAFC] px-3 py-2 text-[13px] font-medium text-[#0F172A] focus:border-[#1562FF] focus:bg-white focus:outline-none"
+                >
+                  {CURRENCY_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>

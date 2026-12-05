@@ -1,4 +1,5 @@
 import type { ColumnMapping, DataRow, DatasetBundle } from '../types/fairpay';
+import { parseNumericValue } from './statistics';
 
 // Deterministic Mulberry32 PRNG so every run and test is 100% reproducible
 function createRng(seed: number): () => number {
@@ -175,6 +176,7 @@ export function buildGlassdoorDataset(): DatasetBundle {
     shortName: 'Glassdoor Pay Gap',
     periodLabel: 'Jan 2023 — Des 2023',
     sourceLabel: 'Kaggle Public Dataset',
+    currency: 'USD',
     columns: [
       'JobTitle',
       'Gender',
@@ -253,6 +255,7 @@ export function buildEmployeeSalaryDataset(): DatasetBundle {
     shortName: 'Employee Salary & Exp',
     periodLabel: 'Jan 2024 — Des 2024',
     sourceLabel: 'Kaggle Public Dataset',
+    currency: 'USD',
     columns: ['Age', 'Gender', 'Education Level', 'Job Title', 'Years of Experience', 'Salary'],
     rows,
     defaultMapping: {
@@ -285,8 +288,8 @@ export function detectColumnMapping(columns: string[], rows: DataRow[]): ColumnM
       const val = row[col];
       if (val === null || val === undefined || val === '') continue;
       nonEmpty++;
-      const num = typeof val === 'number' ? val : Number(String(val).replace(/[$,\s]/g, ''));
-      if (!Number.isNaN(num) && Number.isFinite(num)) {
+      const num = parseNumericValue(val);
+      if (num !== null) {
         numericCount++;
       } else {
         uniqueValues.add(String(val));

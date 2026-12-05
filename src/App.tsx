@@ -13,11 +13,13 @@ import { Filter, X } from 'lucide-react';
 import type {
   ActiveFilters,
   ColumnMapping,
+  CurrencyCode,
   DatasetBundle,
   DatasetKey,
   TabId,
 } from './types/fairpay';
 import { BUILTIN_DATASETS } from './lib/datasets';
+import { detectDatasetCurrency } from './lib/currency';
 import {
   extractCleanedRecords,
   predictCandidateOffer,
@@ -144,6 +146,7 @@ export default function App() {
 
   const [mapping, setMapping] = useState<ColumnMapping>(EMPTY_MAPPING);
   const [filters, setFilters] = useState<ActiveFilters>({ departments: [], groups: [] });
+  const [currency, setCurrency] = useState<CurrencyCode>('USD');
 
   // Interactive test & simulation states
   const [logTransform, setLogTransform] = useState(false);
@@ -188,6 +191,7 @@ export default function App() {
     if (nextKey === 'none') {
       setMapping(EMPTY_MAPPING);
       setFilters({ departments: [], groups: [] });
+      setCurrency('USD');
       setLogTransform(false);
       setPythonVerifiedStats(null);
       showToast('Dataset dikosongkan', 'Pilih atau unggah file baru untuk memulai audit.', 'info');
@@ -201,6 +205,9 @@ export default function App() {
           : BUILTIN_DATASETS.glassdoor;
     setMapping(target.defaultMapping);
     setFilters({ departments: [], groups: [] });
+    setCurrency(
+      target.currency ?? detectDatasetCurrency(target.rows, target.defaultMapping.salaryCol)
+    );
     setLogTransform(false);
     showToast(
       `Dataset ${target.shortName} dimuat`,
@@ -209,14 +216,17 @@ export default function App() {
   };
 
   const handleUploadedDataset = (uploaded: DatasetBundle) => {
-    setCustomDataset(uploaded);
+    const detectedCurrency =
+      uploaded.currency ?? detectDatasetCurrency(uploaded.rows, uploaded.defaultMapping.salaryCol);
+    setCustomDataset({ ...uploaded, currency: detectedCurrency });
     setDatasetKey('custom');
     setMapping(uploaded.defaultMapping);
     setFilters({ departments: [], groups: [] });
+    setCurrency(detectedCurrency);
     setLogTransform(false);
     showToast(
       'File berhasil diimpor',
-      `${uploaded.name} (${formatIntegerId(uploaded.rows.length)} baris) siap diaudit.`
+      `${uploaded.name} (${formatIntegerId(uploaded.rows.length)} baris · ${detectedCurrency}) siap diaudit.`
     );
   };
 
@@ -359,6 +369,7 @@ export default function App() {
       await exportAuditReportXlsx({
         datasetName: activeDataset.name,
         mapping,
+        currency,
         analysis,
         simulation: activeSim,
         candidateYears,
@@ -385,6 +396,7 @@ export default function App() {
     exportAuditReportCsv({
       datasetName: activeDataset.name,
       mapping,
+      currency,
       analysis,
       simulation: activeSim,
       candidateYears,
@@ -586,6 +598,7 @@ export default function App() {
                   periodLabel={activeDataset.periodLabel}
                   departmentLabel={mapping.departmentCol}
                   groupLabel={mapping.groupCol}
+                  currency={currency}
                   onNavigateTab={handleSelectTab}
                   onOpenRawData={() => setRawDataModalOpen(true)}
                 />
@@ -597,6 +610,7 @@ export default function App() {
                     normalityRaw={analysis.normalityRaw}
                     normalityLog={analysis.normalityLog}
                     logTransform={logTransform}
+                    currency={currency}
                     onToggleLogTransform={() => setLogTransform((prev) => !prev)}
                     onNavigateTab={handleSelectTab}
                   />
@@ -606,6 +620,7 @@ export default function App() {
                   <HomogenitasTab
                     homogeneity={analysis.homogeneity}
                     groupColumnLabel={mapping.groupCol}
+                    currency={currency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -614,6 +629,7 @@ export default function App() {
                   <LinearitasTab
                     linearity={analysis.linearity}
                     experienceLabel={mapping.experienceCol}
+                    currency={currency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -633,6 +649,7 @@ export default function App() {
                     candidateYears={candidateYears}
                     onChangeCandidateYears={setCandidateYears}
                     candidateOffer={candidateOffer}
+                    currency={currency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -655,7 +672,14 @@ export default function App() {
             onClose={() => setFilterModalOpen(false)}
             columns={activeDataset.columns}
             mapping={mapping}
-            onChangeMapping={setMapping}
+            onChangeMapping={(next) => {
+              setMapping(next);
+              if (next.salaryCol !== mapping.salaryCol) {
+                setCurrency(detectDatasetCurrency(activeDataset.rows, next.salaryCol));
+              }
+            }}
+            currency={currency}
+            onChangeCurrency={setCurrency}
             availableDepartments={availableDepartments}
             availableGroups={availableGroups}
             filters={filters}
@@ -663,6 +687,10 @@ export default function App() {
             onResetAll={() => {
               setMapping(activeDataset.defaultMapping);
               setFilters({ departments: [], groups: [] });
+              setCurrency(
+                activeDataset.currency ??
+                  detectDatasetCurrency(activeDataset.rows, activeDataset.defaultMapping.salaryCol)
+              );
             }}
           />
         </Suspense>
@@ -676,6 +704,8 @@ export default function App() {
             datasetName={activeDataset.name}
             columns={activeDataset.columns}
             rows={cleaned.records.map((r) => r.raw)}
+            currency={currency}
+            salaryCol={mapping.salaryCol}
           />
         </Suspense>
       )}

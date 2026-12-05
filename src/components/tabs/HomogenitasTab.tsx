@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
-import type { HomogeneityResult, TabId } from '../../types/fairpay';
+import type { CurrencyCode, HomogeneityResult, TabId } from '../../types/fairpay';
+import { computeNiceAxisBounds } from '../../lib/currency';
 import {
   formatDecimalComma,
   formatIntegerId,
@@ -15,23 +16,24 @@ import { RevealUp, TypingHeading } from '../MotionPrimitives';
 interface HomogenitasTabProps {
   homogeneity: HomogeneityResult;
   groupColumnLabel: string;
+  currency: CurrencyCode;
   onNavigateTab?: (tab: TabId) => void;
 }
 
 export function HomogenitasTab({
   homogeneity,
   groupColumnLabel,
+  currency,
   onNavigateTab,
 }: HomogenitasTabProps) {
   const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
 
   const groups = homogeneity.groups.slice(0, 6);
   const allVals = groups.flatMap((g) => [g.min, g.max]);
-  const rawMin = allVals.length ? Math.min(...allVals) : 20000;
-  const rawMax = allVals.length ? Math.max(...allVals) : 120000;
+  const rawMin = allVals.length ? Math.min(...allVals) : 0;
+  const rawMax = allVals.length ? Math.max(...allVals) : 100;
 
-  const yMin = Math.max(0, Math.floor(rawMin / 20000) * 20000);
-  const yMax = Math.max(yMin + 40000, Math.ceil(rawMax / 20000) * 20000);
+  const { yMin, yMax } = computeNiceAxisBounds(rawMin, rawMax, false);
   const tickCount = 6;
   const yTicks = Array.from({ length: tickCount }, (_, i) => yMin + ((yMax - yMin) * i) / (tickCount - 1));
 
@@ -154,15 +156,15 @@ export function HomogenitasTab({
               <div className="font-sans font-bold text-[12.5px] text-white mb-1">
                 {activeHoverStat.group} (n = {formatIntegerId(activeHoverStat.count)})
               </div>
-              <div>Max: {formatSalaryKComma(activeHoverStat.max, 1)}</div>
-              <div>Q3: {formatSalaryKComma(activeHoverStat.q3, 1)}</div>
+              <div>Max: {formatSalaryKComma(activeHoverStat.max, 1, currency)}</div>
+              <div>Q3: {formatSalaryKComma(activeHoverStat.q3, 1, currency)}</div>
               <div className="text-[#93C5FD]">
-                Median: {formatSalaryKComma(activeHoverStat.median, 1)}
+                Median: {formatSalaryKComma(activeHoverStat.median, 1, currency)}
               </div>
-              <div>Q1: {formatSalaryKComma(activeHoverStat.q1, 1)}</div>
-              <div>Min: {formatSalaryKComma(activeHoverStat.min, 1)}</div>
+              <div>Q1: {formatSalaryKComma(activeHoverStat.q1, 1, currency)}</div>
+              <div>Min: {formatSalaryKComma(activeHoverStat.min, 1, currency)}</div>
               <div className="pt-0.5 border-t border-white/15 text-[#CBD5E1]">
-                SD: {formatSalaryKComma(activeHoverStat.stdDev, 1)}
+                SD: {formatSalaryKComma(activeHoverStat.stdDev, 1, currency)}
               </div>
             </div>
           )}
@@ -198,7 +200,7 @@ export function HomogenitasTab({
                         textAnchor="end"
                         className="fill-[#94A3B8] font-mono text-[11.5px]"
                       >
-                        {formatSalaryKWhole(tick)}
+                        {formatSalaryKWhole(tick, currency)}
                       </text>
                     </g>
                   );
@@ -316,7 +318,7 @@ export function HomogenitasTab({
                         textAnchor="middle"
                         className="fill-[#94A3B8] font-mono text-[11px]"
                       >
-                        n = {formatIntegerId(g.count)} · median {formatSalaryKComma(g.median, 1)}
+                        n = {formatIntegerId(g.count)} · median {formatSalaryKComma(g.median, 1, currency)}
                       </text>
                     </motion.g>
                   );
