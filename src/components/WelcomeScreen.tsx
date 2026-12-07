@@ -1,12 +1,13 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Globe, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
+import type { CurrencyDisplayMode } from '../types/fairpay';
 import { BrandLogo } from './BrandLogo';
 import { AppFooter } from './AppFooter';
 import { RevealUp, TypingHeading } from './MotionPrimitives';
 
 interface WelcomeScreenProps {
   isReady?: boolean;
-  onEnterDashboard: () => void;
+  onEnterDashboard: (mode: CurrencyDisplayMode) => void;
 }
 
 const PILLARS = [
@@ -91,22 +92,52 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
               </p>
             </RevealUp>
 
-            {/* Primary CTA */}
-            <RevealUp delay={0.22} y={16} className="mt-6 flex flex-col items-start gap-2.5">
-              <motion.button
-                type="button"
-                onClick={onEnterDashboard}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#1562FF] px-6 py-3 text-[14.5px] font-semibold text-white shadow-[0_12px_28px_rgba(21,98,255,0.28)] transition-colors duration-200 hover:bg-[#0E51DB] hover:shadow-[0_16px_34px_rgba(21,98,255,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] focus-visible:ring-offset-2 whitespace-nowrap cursor-pointer"
-              >
-                <span>Buka Dashboard Audit</span>
-                <ArrowRight className="h-4.5 w-4.5 transition-transform duration-200 group-hover:translate-x-1" />
-              </motion.button>
+            {/* Primary Dual-Mode CTA: Native Dataset Currency vs Auto-Convert to IDR */}
+            <RevealUp delay={0.22} y={16} className="mt-6 flex flex-col items-start gap-2.5 w-full max-w-[540px]">
+              <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <motion.button
+                  type="button"
+                  onClick={() => onEnterDashboard('dataset')}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                  className="group flex flex-col items-start justify-between rounded-xl bg-[#1562FF] px-4 py-3 text-left text-white shadow-[0_12px_28px_rgba(21,98,255,0.26)] transition-colors duration-200 hover:bg-[#0E51DB] hover:shadow-[0_16px_34px_rgba(21,98,255,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] focus-visible:ring-offset-2 cursor-pointer"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold leading-snug">
+                      <Globe className="h-4 w-4 shrink-0 text-[#BFDBFE]" />
+                      <span>Sesuai Mata Uang Dataset</span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </div>
+                  <span className="mt-1 text-[11.5px] text-[#DBEAFE] leading-snug">
+                    Ikuti simbol asli dataset (USD, EUR, IDR, dll.)
+                  </span>
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  onClick={() => onEnterDashboard('convert_idr')}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                  className="group flex flex-col items-start justify-between rounded-xl border border-[#CBD9F6] bg-white px-4 py-3 text-left text-[#0C2B7E] shadow-[0_6px_18px_rgba(12,43,126,0.08)] transition-colors duration-200 hover:border-[#1562FF] hover:bg-[#F5F9FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] focus-visible:ring-offset-2 cursor-pointer"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold leading-snug">
+                      <RefreshCw className="h-4 w-4 shrink-0 text-[#1562FF]" />
+                      <span>Konversi ke Rupiah (Rp)</span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#1562FF] transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </div>
+                  <span className="mt-1 text-[11.5px] text-[#5B6B84] leading-snug">
+                    Otomatis ubah semua mata uang ke IDR
+                  </span>
+                </motion.button>
+              </div>
 
               <p className="text-[12px] sm:text-[12.5px] text-[#5B6B84]">
-                Mendukung impor CSV/Excel, 2 dataset publik bawaan, dan ekspor laporan berdiagram.
+                Mode mata uang tetap dapat diubah kapan saja melalui panel Filter di dashboard.
               </p>
             </RevealUp>
 

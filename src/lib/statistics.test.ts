@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { BUILTIN_DATASETS } from './datasets';
-import { detectDatasetCurrency } from './currency';
+import { convertRowsToIdr, detectDatasetCurrency, getRateToIdr } from './currency';
 import { formatBudgetK, formatCurrencyFull, formatSalaryK } from './format';
 import {
   extractCleanedRecords,
@@ -166,4 +166,21 @@ test('Multi-currency parser, auto-detection, and formatter handle IDR, EUR, GBP,
   assert.equal(formatCurrencyFull(8_500_000, 'IDR'), 'Rp 8.500.000');
   assert.equal(formatSalaryK(72_500, 1, 'EUR'), '€72.5k');
   assert.equal(formatSalaryK(72_500, 1, 'USD'), '$72.5k');
+
+  // Auto-conversion to IDR preserves immutability & statistical invariance while scaling amounts
+  const usdRows = [
+    { BasePay: 50000, Bonus: 5000, Gender: 'Pria' },
+    { BasePay: '$75,000', Bonus: 7500, Gender: 'Wanita' },
+  ];
+  const converted = convertRowsToIdr(usdRows, 'BasePay', 'USD');
+  assert.equal(converted[0].BasePay, 50000 * getRateToIdr('USD'));
+  assert.equal(converted[1].BasePay, 75000 * getRateToIdr('USD'));
+  assert.equal(usdRows[0].BasePay, 50000);
+  // Live override rate is respected when supplied
+  assert.equal(getRateToIdr('USD', { USD: 18407.15 }), 18407.15);
+  const liveConverted = convertRowsToIdr(usdRows, 'BasePay', 'USD', { USD: 18407.15 });
+  assert.equal(liveConverted[0].BasePay, Math.round(50000 * 18407.15));
+  // IDR source rows are never double-converted
+  const idrUnchanged = convertRowsToIdr(idrPlainRows, 'Gaji_Bulanan', 'IDR');
+  assert.equal(idrUnchanged[0].Gaji_Bulanan, 7500000);
 });

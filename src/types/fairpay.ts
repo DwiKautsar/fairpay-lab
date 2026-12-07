@@ -15,6 +15,8 @@ export type CurrencyCode =
   | 'INR'
   | 'KRW';
 
+export type CurrencyDisplayMode = 'dataset' | 'convert_idr';
+
 export interface DataRow {
   [key: string]: string | number | null | undefined;
 }

@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
-import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
-import type { ActiveFilters, ColumnMapping, CurrencyCode } from '../types/fairpay';
-import { CURRENCY_OPTIONS } from '../lib/currency';
+import { RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import type {
+  ActiveFilters,
+  ColumnMapping,
+  CurrencyCode,
+  CurrencyDisplayMode,
+} from '../types/fairpay';
+import { CURRENCY_OPTIONS, getRateToIdr, type LiveExchangeRateState } from '../lib/currency';
 
 interface FilterModalProps {
   open: boolean;
@@ -11,6 +16,11 @@ interface FilterModalProps {
   onChangeMapping: (next: ColumnMapping) => void;
   currency: CurrencyCode;
   onChangeCurrency: (next: CurrencyCode) => void;
+  currencyMode: CurrencyDisplayMode;
+  onChangeCurrencyMode: (next: CurrencyDisplayMode) => void;
+  exchangeRateState: LiveExchangeRateState;
+  isRefreshingRates?: boolean;
+  onRefreshRates?: () => void;
   availableDepartments: string[];
   availableGroups: string[];
   filters: ActiveFilters;
@@ -26,6 +36,11 @@ export function FilterModal({
   onChangeMapping,
   currency,
   onChangeCurrency,
+  currencyMode,
+  onChangeCurrencyMode,
+  exchangeRateState,
+  isRefreshingRates = false,
+  onRefreshRates,
   availableDepartments,
   availableGroups,
   filters,
@@ -191,25 +206,94 @@ export function FilterModal({
                 </select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="map-currency"
-                  className="block text-[12.5px] font-medium text-[#334155] mb-1.5"
-                >
-                  Mata Uang Tampilan (Terdeteksi Otomatis dari Dataset)
-                </label>
-                <select
-                  id="map-currency"
-                  value={currency}
-                  onChange={(e) => onChangeCurrency(e.target.value as CurrencyCode)}
-                  className="w-full rounded-xl border border-[#DDE3EE] bg-[#F8FAFC] px-3 py-2 text-[13px] font-medium text-[#0F172A] focus:border-[#1562FF] focus:bg-white focus:outline-none"
-                >
-                  {CURRENCY_OPTIONS.map((opt) => (
-                    <option key={opt.code} value={opt.code}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+              <div className="sm:col-span-2 space-y-2.5 rounded-xl border border-[#E5ECF7] bg-[#F8FAFC] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-[#0F172A]">
+                    Mode Mata Uang
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Mode tampilan mata uang"
+                    className="inline-flex rounded-lg bg-[#E9EEF7] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onChangeCurrencyMode('dataset')}
+                      className={`rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition-all cursor-pointer ${
+                        currencyMode === 'dataset'
+                          ? 'bg-white text-[#0C2B7E] shadow-2xs'
+                          : 'text-[#64748B] hover:text-[#0F172A]'
+                      }`}
+                    >
+                      Sesuai Dataset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeCurrencyMode('convert_idr')}
+                      className={`rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition-all cursor-pointer ${
+                        currencyMode === 'convert_idr'
+                          ? 'bg-[#1562FF] text-white shadow-2xs'
+                          : 'text-[#64748B] hover:text-[#0F172A]'
+                      }`}
+                    >
+                      Konversi ke Rupiah
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="map-currency"
+                    className="block text-[12px] font-medium text-[#475569] mb-1"
+                  >
+                    Mata Uang Asal Dataset (Terdeteksi Otomatis)
+                  </label>
+                  <select
+                    id="map-currency"
+                    value={currency}
+                    onChange={(e) => onChangeCurrency(e.target.value as CurrencyCode)}
+                    className="w-full rounded-xl border border-[#DDE3EE] bg-white px-3 py-2 text-[13px] font-medium text-[#0F172A] focus:border-[#1562FF] focus:outline-none"
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {currencyMode === 'convert_idr' && (
+                  <div className="space-y-1.5 rounded-lg border border-[#DCE7FF] bg-[#EEF4FF]/70 px-3 py-2 text-[11.5px] text-[#1E3A8A]">
+                    <p className="leading-snug">
+                      {currency === 'IDR'
+                        ? 'Dataset sudah dalam Rupiah (IDR); tidak ada pengalian kurs tambahan.'
+                        : `Aktif: seluruh nominal dikonversi dari ${currency} ke IDR (1 ${currency} = Rp ${getRateToIdr(currency, exchangeRateState.rates).toLocaleString('id-ID', { maximumFractionDigits: 2 })}).`}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
+                      <span>
+                        {exchangeRateState.source === 'live'
+                          ? `Kurs live · ${exchangeRateState.updatedAtLabel}`
+                          : exchangeRateState.source === 'cache'
+                            ? `Kurs cache · ${exchangeRateState.updatedAtLabel}`
+                            : `Kurs cadangan offline · ${exchangeRateState.updatedAtLabel}`}{' '}
+                        ({exchangeRateState.provider})
+                      </span>
+                      {onRefreshRates && (
+                        <button
+                          type="button"
+                          onClick={onRefreshRates}
+                          disabled={isRefreshingRates}
+                          className="inline-flex items-center gap-1 font-semibold text-[#1562FF] hover:text-[#0C2B7E] disabled:opacity-50 cursor-pointer disabled:cursor-wait"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${isRefreshingRates ? 'animate-spin' : ''}`}
+                          />
+                          <span>{isRefreshingRates ? 'Memperbarui...' : 'Perbarui kurs'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </section>

@@ -1,4 +1,178 @@
 import type { CurrencyCode, DataRow } from '../types/fairpay';
+import { parseNumericValue } from './statistics';
+
+export const LIVE_RATES_API_URL = 'https://open.er-api.com/v6/latest/USD';
+const LIVE_RATES_STORAGE_KEY = 'fairpay_idr_rates_v1';
+const LIVE_RATES_TTL_MS = 6 * 60 * 60 * 1000;
+
+export const EXCHANGE_RATES_TO_IDR: Record<CurrencyCode, number> = {
+  IDR: 1,
+  USD: 18407,
+  EUR: 19918,
+  GBP: 23896,
+  SGD: 14207,
+  MYR: 4395,
+  AUD: 12118,
+  JPY: 114.53,
+  CNY: 2758,
+  INR: 197.6,
+  KRW: 13.97,
+};
+
+export interface LiveExchangeRateState {
+  rates: Record<CurrencyCode, number>;
+  source: 'live' | 'cache' | 'fallback';
+  provider: string;
+  updatedAtLabel: string;
+  fetchedAt: number;
+}
+
+export function getRateToIdr(
+  sourceCurrency: CurrencyCode,
+  ratesOverride?: Partial<Record<CurrencyCode, number>>
+): number {
+  const overrideRate = ratesOverride?.[sourceCurrency];
+  if (typeof overrideRate === 'number' && Number.isFinite(overrideRate) && overrideRate > 0) {
+    return overrideRate;
+  }
+  return EXCHANGE_RATES_TO_IDR[sourceCurrency] ?? 1;
+}
+
+export function getFallbackExchangeRateState(): LiveExchangeRateState {
+  return {
+    rates: { ...EXCHANGE_RATES_TO_IDR },
+    source: 'fallback',
+    provider: 'Kurs Acuan Bawaan',
+    updatedAtLabel: '7 Des 2026',
+    fetchedAt: 0,
+  };
+}
+
+function formatRateDateId(utcString?: string): string {
+  const parsed = utcString ? new Date(utcString) : new Date();
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return validDate.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function readCachedRates(): LiveExchangeRateState | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(LIVE_RATES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LiveExchangeRateState>;
+    if (!parsed || typeof parsed.fetchedAt !== 'number' || !parsed.rates) return null;
+    if (typeof parsed.rates.USD !== 'number' || parsed.rates.USD <= 0) return null;
+    return {
+      rates: { ...EXCHANGE_RATES_TO_IDR, ...parsed.rates, IDR: 1 },
+      source: 'cache',
+      provider: parsed.provider || 'open.er-api.com',
+      updatedAtLabel: parsed.updatedAtLabel || formatRateDateId(),
+      fetchedAt: parsed.fetchedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches latest daily IDR exchange rates from open.er-api.com (free, no API key),
+ * caches in localStorage for 6 hours, and falls back gracefully when offline.
+ */
+export async function fetchLatestIdrRates(options?: {
+  forceRefresh?: boolean;
+}): Promise<LiveExchangeRateState> {
+  const cached = readCachedRates();
+  if (!options?.forceRefresh && cached && Date.now() - cached.fetchedAt < LIVE_RATES_TTL_MS) {
+    return cached;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller !== null ? globalThis.setTimeout(() => controller.abort(), 6000) : null;
+
+  try {
+    const res = await fetch(LIVE_RATES_API_URL, {
+      signal: controller?.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      result?: string;
+      time_last_update_utc?: string;
+      rates?: Record<string, number>;
+    };
+
+    const idrPerUsd = data?.rates?.IDR;
+    if (data?.result !== 'success' || typeof idrPerUsd !== 'number' || !Number.isFinite(idrPerUsd) || idrPerUsd <= 0) {
+      throw new Error('Invalid exchange rate response');
+    }
+
+    const nextRates: Record<CurrencyCode, number> = { ...EXCHANGE_RATES_TO_IDR, IDR: 1 };
+    for (const code of Object.keys(EXCHANGE_RATES_TO_IDR) as CurrencyCode[]) {
+      if (code === 'IDR') continue;
+      const rawRate = data.rates?.[code];
+      if (typeof rawRate === 'number' && Number.isFinite(rawRate) && rawRate > 0) {
+        nextRates[code] = Number((idrPerUsd / rawRate).toFixed(2));
+      }
+    }
+
+    const liveState: LiveExchangeRateState = {
+      rates: nextRates,
+      source: 'live',
+      provider: 'open.er-api.com',
+      updatedAtLabel: formatRateDateId(data.time_last_update_utc),
+      fetchedAt: Date.now(),
+    };
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(LIVE_RATES_STORAGE_KEY, JSON.stringify(liveState));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    return liveState;
+  } catch {
+    return cached ?? getFallbackExchangeRateState();
+  } finally {
+    if (timeoutId !== null) {
+      globalThis.clearTimeout(timeoutId);
+    }
+  }
+}
+
+/**
+ * Converts monetary columns in a dataset to IDR on an in-memory copy without mutating source rows.
+ */
+export function convertRowsToIdr(
+  rows: DataRow[],
+  salaryCol: string,
+  sourceCurrency: CurrencyCode,
+  ratesOverride?: Partial<Record<CurrencyCode, number>>
+): DataRow[] {
+  const rate = getRateToIdr(sourceCurrency, ratesOverride);
+  if (sourceCurrency === 'IDR' || rate === 1 || !salaryCol) {
+    return rows;
+  }
+
+  return rows.map((row) => {
+    const nextRow: DataRow = { ...row };
+    for (const key of Object.keys(nextRow)) {
+      const isTargetMonetary =
+        key === salaryCol || /bonus|allowance|tunjangan|basepay|salary|gaji/i.test(key);
+      if (!isTargetMonetary) continue;
+      const parsed = parseNumericValue(nextRow[key]);
+      if (parsed !== null) {
+        nextRow[key] = Math.round(parsed * rate);
+      }
+    }
+    return nextRow;
+  });
+}
 
 export interface CurrencyConfig {
   code: CurrencyCode;

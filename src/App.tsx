@@ -14,12 +14,20 @@ import type {
   ActiveFilters,
   ColumnMapping,
   CurrencyCode,
+  CurrencyDisplayMode,
   DatasetBundle,
   DatasetKey,
   TabId,
 } from './types/fairpay';
 import { BUILTIN_DATASETS } from './lib/datasets';
-import { detectDatasetCurrency } from './lib/currency';
+import {
+  convertRowsToIdr,
+  detectDatasetCurrency,
+  fetchLatestIdrRates,
+  getFallbackExchangeRateState,
+  getRateToIdr,
+  type LiveExchangeRateState,
+} from './lib/currency';
 import {
   extractCleanedRecords,
   predictCandidateOffer,
@@ -87,7 +95,8 @@ export default function App() {
     setShowSplash(false);
   }, []);
 
-  const handleEnterDashboard = useCallback(() => {
+  const handleEnterDashboard = useCallback((mode: CurrencyDisplayMode = 'dataset') => {
+    setCurrencyMode(mode);
     if (enterTimerRef.current !== null) {
       window.clearTimeout(enterTimerRef.current);
     }
@@ -149,7 +158,26 @@ export default function App() {
 
   const [mapping, setMapping] = useState<ColumnMapping>(EMPTY_MAPPING);
   const [filters, setFilters] = useState<ActiveFilters>({ departments: [], groups: [] });
-  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [sourceCurrency, setSourceCurrency] = useState<CurrencyCode>('USD');
+  const [currencyMode, setCurrencyMode] = useState<CurrencyDisplayMode>('dataset');
+  const [exchangeRateState, setExchangeRateState] = useState<LiveExchangeRateState>(() =>
+    getFallbackExchangeRateState()
+  );
+  const [isRefreshingRates, setIsRefreshingRates] = useState(false);
+  const effectiveCurrency: CurrencyCode =
+    currencyMode === 'convert_idr' ? 'IDR' : sourceCurrency;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLatestIdrRates().then((nextState) => {
+      if (!cancelled) {
+        setExchangeRateState(nextState);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Interactive test & simulation states
   const [logTransform, setLogTransform] = useState(false);
@@ -181,6 +209,21 @@ export default function App() {
     []
   );
 
+  const handleRefreshRates = useCallback(async () => {
+    setIsRefreshingRates(true);
+    try {
+      const nextState = await fetchLatestIdrRates({ forceRefresh: true });
+      setExchangeRateState(nextState);
+      showToast(
+        nextState.source === 'live' ? 'Kurs Rupiah diperbarui' : 'Menggunakan kurs tersimpan',
+        `1 USD = Rp ${formatIntegerId(nextState.rates.USD)} (${nextState.updatedAtLabel} · ${nextState.provider})`,
+        'info'
+      );
+    } finally {
+      setIsRefreshingRates(false);
+    }
+  }, [showToast]);
+
   // Python API sync result (non-blocking verification against /api/analyze on Vercel / local Python)
   const [pythonVerifiedStats, setPythonVerifiedStats] = useState<{
     shapiroRaw?: { wStatistic: number; pValue: number; isNormal: boolean };
@@ -195,7 +238,7 @@ export default function App() {
     if (nextKey === 'none') {
       setMapping(EMPTY_MAPPING);
       setFilters({ departments: [], groups: [] });
-      setCurrency('USD');
+      setSourceCurrency('USD');
       setLogTransform(false);
       setPythonVerifiedStats(null);
       showToast('Dataset dikosongkan', 'Pilih atau unggah file baru untuk memulai audit.', 'info');
@@ -207,15 +250,19 @@ export default function App() {
         : nextKey === 'employee_salary'
           ? BUILTIN_DATASETS.employee_salary
           : BUILTIN_DATASETS.glassdoor;
+    const detected =
+      target.currency ?? detectDatasetCurrency(target.rows, target.defaultMapping.salaryCol);
     setMapping(target.defaultMapping);
     setFilters({ departments: [], groups: [] });
-    setCurrency(
-      target.currency ?? detectDatasetCurrency(target.rows, target.defaultMapping.salaryCol)
-    );
+    setSourceCurrency(detected);
     setLogTransform(false);
+    const convNote =
+      currencyMode === 'convert_idr' && detected !== 'IDR'
+        ? ` · dikonversi ${detected} → IDR (Rp ${formatIntegerId(getRateToIdr(detected, exchangeRateState.rates))})`
+        : '';
     showToast(
       `Dataset ${target.shortName} dimuat`,
-      `${formatIntegerId(target.rows.length)} baris siap dianalisis pada seluruh uji statistik.`
+      `${formatIntegerId(target.rows.length)} baris siap dianalisis${convNote}.`
     );
   };
 
@@ -226,11 +273,15 @@ export default function App() {
     setDatasetKey('custom');
     setMapping(uploaded.defaultMapping);
     setFilters({ departments: [], groups: [] });
-    setCurrency(detectedCurrency);
+    setSourceCurrency(detectedCurrency);
     setLogTransform(false);
+    const convNote =
+      currencyMode === 'convert_idr' && detectedCurrency !== 'IDR'
+        ? `${detectedCurrency} → IDR`
+        : detectedCurrency;
     showToast(
       'File berhasil diimpor',
-      `${uploaded.name} (${formatIntegerId(uploaded.rows.length)} baris · ${detectedCurrency}) siap diaudit.`
+      `${uploaded.name} (${formatIntegerId(uploaded.rows.length)} baris · ${convNote}) siap diaudit.`
     );
   };
 
@@ -255,16 +306,30 @@ export default function App() {
     return [...set].sort();
   }, [activeDataset, mapping.groupCol]);
 
+  // In-memory currency-converted rows when "Konversi ke Rupiah" mode is active
+  const workingRows = useMemo(() => {
+    if (!activeDataset) return [];
+    if (currencyMode !== 'convert_idr' || sourceCurrency === 'IDR') {
+      return activeDataset.rows;
+    }
+    return convertRowsToIdr(
+      activeDataset.rows,
+      mapping.salaryCol,
+      sourceCurrency,
+      exchangeRateState.rates
+    );
+  }, [activeDataset, currencyMode, sourceCurrency, mapping.salaryCol, exchangeRateState.rates]);
+
   // Cleaned records & instant analysis
   const cleaned = useMemo(() => {
     if (!activeDataset) return { records: [], totalFilteredRaw: 0, droppedRows: 0 };
-    return extractCleanedRecords(activeDataset.rows, mapping, filters);
-  }, [activeDataset, mapping, filters]);
+    return extractCleanedRecords(workingRows, mapping, filters);
+  }, [activeDataset, workingRows, mapping, filters]);
 
   const localAnalysis = useMemo(() => {
     if (!activeDataset) return null;
-    return runFullAnalysis(activeDataset.rows, mapping, filters);
-  }, [activeDataset, mapping, filters]);
+    return runFullAnalysis(workingRows, mapping, filters);
+  }, [activeDataset, workingRows, mapping, filters]);
 
   // Call Python /api/analyze backend when dataset/mapping/filters change
   useEffect(() => {
@@ -343,13 +408,13 @@ export default function App() {
   const simulation = useMemo(() => {
     if (!activeDataset || activeTab !== 'simulasi') return null;
     return runPolicySimulation(
-      activeDataset.rows,
+      workingRows,
       mapping,
       filters,
       deferredSubsidyPct,
       deferredLoyaltyPct
     );
-  }, [activeDataset, activeTab, mapping, filters, deferredSubsidyPct, deferredLoyaltyPct]);
+  }, [activeDataset, workingRows, activeTab, mapping, filters, deferredSubsidyPct, deferredLoyaltyPct]);
 
   // Candidate fair salary prediction
   const candidateOffer = useMemo(() => {
@@ -367,13 +432,13 @@ export default function App() {
         import('./lib/excel'),
         Promise.resolve(
           simulation ??
-            runPolicySimulation(activeDataset.rows, mapping, filters, subsidyPct, loyaltyPct)
+            runPolicySimulation(workingRows, mapping, filters, subsidyPct, loyaltyPct)
         ),
       ]);
       await exportAuditReportXlsx({
         datasetName: activeDataset.name,
         mapping,
-        currency,
+        currency: effectiveCurrency,
         analysis,
         simulation: activeSim,
         candidateYears,
@@ -396,11 +461,11 @@ export default function App() {
     const { exportAuditReportCsv } = await import('./lib/excel');
     const activeSim =
       simulation ??
-      runPolicySimulation(activeDataset.rows, mapping, filters, subsidyPct, loyaltyPct);
+      runPolicySimulation(workingRows, mapping, filters, subsidyPct, loyaltyPct);
     exportAuditReportCsv({
       datasetName: activeDataset.name,
       mapping,
-      currency,
+      currency: effectiveCurrency,
       analysis,
       simulation: activeSim,
       candidateYears,
@@ -603,7 +668,7 @@ export default function App() {
                   periodLabel={activeDataset.periodLabel}
                   departmentLabel={mapping.departmentCol}
                   groupLabel={mapping.groupCol}
-                  currency={currency}
+                  currency={effectiveCurrency}
                   onNavigateTab={handleSelectTab}
                   onOpenRawData={() => setRawDataModalOpen(true)}
                 />
@@ -615,7 +680,7 @@ export default function App() {
                     normalityRaw={analysis.normalityRaw}
                     normalityLog={analysis.normalityLog}
                     logTransform={logTransform}
-                    currency={currency}
+                    currency={effectiveCurrency}
                     onToggleLogTransform={() => setLogTransform((prev) => !prev)}
                     onNavigateTab={handleSelectTab}
                   />
@@ -625,7 +690,7 @@ export default function App() {
                   <HomogenitasTab
                     homogeneity={analysis.homogeneity}
                     groupColumnLabel={mapping.groupCol}
-                    currency={currency}
+                    currency={effectiveCurrency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -634,7 +699,7 @@ export default function App() {
                   <LinearitasTab
                     linearity={analysis.linearity}
                     experienceLabel={mapping.experienceCol}
-                    currency={currency}
+                    currency={effectiveCurrency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -654,7 +719,7 @@ export default function App() {
                     candidateYears={candidateYears}
                     onChangeCandidateYears={setCandidateYears}
                     candidateOffer={candidateOffer}
-                    currency={currency}
+                    currency={effectiveCurrency}
                     onNavigateTab={handleSelectTab}
                   />
                 )}
@@ -680,11 +745,16 @@ export default function App() {
             onChangeMapping={(next) => {
               setMapping(next);
               if (next.salaryCol !== mapping.salaryCol) {
-                setCurrency(detectDatasetCurrency(activeDataset.rows, next.salaryCol));
+                setSourceCurrency(detectDatasetCurrency(activeDataset.rows, next.salaryCol));
               }
             }}
-            currency={currency}
-            onChangeCurrency={setCurrency}
+            currency={sourceCurrency}
+            onChangeCurrency={setSourceCurrency}
+            currencyMode={currencyMode}
+            onChangeCurrencyMode={setCurrencyMode}
+            exchangeRateState={exchangeRateState}
+            isRefreshingRates={isRefreshingRates}
+            onRefreshRates={() => void handleRefreshRates()}
             availableDepartments={availableDepartments}
             availableGroups={availableGroups}
             filters={filters}
@@ -692,7 +762,7 @@ export default function App() {
             onResetAll={() => {
               setMapping(activeDataset.defaultMapping);
               setFilters({ departments: [], groups: [] });
-              setCurrency(
+              setSourceCurrency(
                 activeDataset.currency ??
                   detectDatasetCurrency(activeDataset.rows, activeDataset.defaultMapping.salaryCol)
               );
@@ -709,7 +779,7 @@ export default function App() {
             datasetName={activeDataset.name}
             columns={activeDataset.columns}
             rows={cleaned.records.map((r) => r.raw)}
-            currency={currency}
+            currency={effectiveCurrency}
             salaryCol={mapping.salaryCol}
           />
         </Suspense>
