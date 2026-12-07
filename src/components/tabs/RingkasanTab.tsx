@@ -372,7 +372,7 @@ export function RingkasanTab({
                   onNavigateTab('normalitas');
                 }
               }}
-              className="fairpay-tile group flex flex-col items-start py-3.5 text-left sm:px-5 sm:py-2 first:pt-0 sm:first:pl-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] rounded-xl"
+              className="fairpay-tile group flex flex-col items-start pt-0 pb-3.5 text-left sm:px-5 sm:py-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] rounded-xl"
             >
               <div className="flex w-full items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#0F172A] group-hover:text-[#1562FF] transition-colors">
@@ -450,7 +450,7 @@ export function RingkasanTab({
                   onNavigateTab('linearitas');
                 }
               }}
-              className="fairpay-tile group flex flex-col items-start py-3.5 text-left sm:px-5 sm:py-2 last:pb-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] rounded-xl"
+              className="fairpay-tile group flex flex-col items-start pt-3.5 pb-0 text-left sm:px-5 sm:py-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] rounded-xl"
             >
               <div className="flex w-full items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#0F172A] group-hover:text-[#1562FF] transition-colors">
