@@ -12,7 +12,7 @@ const DEVELOPERS = [
   },
   {
     name: 'Ikbal Miftahudin',
-    role: 'QA',
+    role: 'QA & Dataset',
     nim: '2401426',
     badgeClass: 'border-[#C6F1E0] bg-[#ECFDF5] text-[#047857]',
     dotClass: 'bg-[#059669]',

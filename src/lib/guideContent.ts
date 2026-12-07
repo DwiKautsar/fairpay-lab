@@ -164,13 +164,13 @@ export const GUIDE_DEVELOPERS: GuideDeveloper[] = [
   {
     name: 'Ikbal Miftahudin',
     nim: '2401426',
-    role: 'QA',
+    role: 'QA & Dataset',
     initials: 'IM',
     accentHex: '#047857',
     bgHex: '#ECFDF5',
     borderHex: '#C6F1E0',
     summary:
-      'Menguji keandalan setiap alur aplikasi, ketepatan hasil uji statistik, serta kestabilan tampilan di berbagai ukuran layar.',
+      'Menyiapkan dan memvalidasi dataset audit, menguji keandalan setiap alur aplikasi, serta memastikan ketepatan hasil uji statistik di berbagai ukuran layar.',
   },
   {
     name: 'Dwi Raysah Anandifa Kautsar',

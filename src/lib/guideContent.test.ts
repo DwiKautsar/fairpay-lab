@@ -37,7 +37,7 @@ test('guide includes complete developer team and lecturer profiles', () => {
     GUIDE_DEVELOPERS.map((d) => ({ name: d.name, nim: d.nim, role: d.role })),
     [
       { name: 'Mohamad Firdiansyah', nim: '2402041', role: 'UI/UX Driven' },
-      { name: 'Ikbal Miftahudin', nim: '2401426', role: 'QA' },
+      { name: 'Ikbal Miftahudin', nim: '2401426', role: 'QA & Dataset' },
       { name: 'Dwi Raysah Anandifa Kautsar', nim: '2401300', role: 'Product Manager' },
     ]
   );
