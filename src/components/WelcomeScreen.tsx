@@ -14,25 +14,25 @@ const PILLARS = [
     index: '01',
     title: 'Uji Normalitas (Shapiro–Wilk)',
     description:
-      'Mendeteksi anomali outlier dan kemiringan distribusi gaji secara formal, lengkap dengan transformasi logaritma natural serta Q-Q Plot.',
+      'Deteksi outlier dan kemiringan distribusi gaji dengan transformasi log serta Q-Q Plot.',
   },
   {
     index: '02',
     title: 'Uji Homogenitas (Levene)',
     description:
-      'Membandingkan konsistensi rentang varians pengupahan antarkelompok gender atau divisi untuk mengungkap ketimpangan struktural.',
+      'Bandingkan konsistensi rentang varians gaji antarkelompok gender atau divisi.',
   },
   {
     index: '03',
     title: 'Uji Linearitas Regresi',
     description:
-      'Mendeteksi titik jenuh karir melalui perbandingan regresi linear vs kuadratik dan uji F-Deviasi.',
+      'Deteksi titik jenuh karir lewat regresi linear vs kuadratik dan uji F-Deviasi.',
   },
   {
     index: '04',
     title: 'Simulator Kebijakan & Tawaran',
     description:
-      'Mensimulasikan subsidi gaji bawah, bonus loyalitas, serta rentang tawaran wajar kandidat baru.',
+      'Simulasikan subsidi gaji bawah, bonus loyalitas, serta rentang tawaran kandidat.',
   },
 ];
 
@@ -43,7 +43,7 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, y: -8, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
       transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-      className="fairpay-welcome-bg relative flex min-h-screen flex-col overflow-x-clip text-[#0F172A]"
+      className="fairpay-welcome-bg fairpay-welcome-viewport relative flex flex-col overflow-x-clip text-[#0F172A]"
     >
       {/* FairPay Geometric Brand Pattern (subtle 4% opacity across full white-to-blue gradient) */}
       <img
@@ -55,20 +55,20 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
       />
 
       {/* Seamless Top Bar (Blends directly into top-white canvas with zero hard crop edge) */}
-      <header className="relative z-10 w-full bg-transparent">
-        <div className="mx-auto flex h-20 w-full max-w-[1240px] items-center justify-between gap-6 px-5 sm:px-8 lg:px-10">
+      <header className="relative z-10 w-full shrink-0 bg-transparent">
+        <div className="mx-auto flex h-16 lg:h-[68px] w-full max-w-[1240px] items-center justify-between gap-6 px-5 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3 shrink-0">
-            <BrandLogo variant="color" className="h-[29px] w-[37px] shrink-0" />
-            <span className="font-display text-[19.5px] font-bold tracking-tight text-[#0B1221] whitespace-nowrap">
+            <BrandLogo variant="color" className="h-[28px] w-[36px] shrink-0" />
+            <span className="font-display text-[19px] font-bold tracking-tight text-[#0B1221] whitespace-nowrap">
               FairPay
             </span>
           </div>
         </div>
       </header>
 
-      {/* Main Editorial Hero */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-1 items-center px-5 pt-4 pb-12 sm:px-8 sm:pt-6 sm:pb-16 lg:px-10 lg:pt-4 lg:pb-14">
-        <div className="grid w-full grid-cols-1 gap-10 lg:grid-cols-[1.08fr_1.04fr] lg:gap-11 items-stretch">
+      {/* Main Editorial Hero (Vertically centered within remaining 100dvh on desktop & tablet landscape) */}
+      <main className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-1 items-center px-5 pt-2 pb-10 sm:px-8 sm:pt-4 sm:pb-12 lg:px-10 lg:py-4">
+        <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-[1.06fr_1.04fr] lg:gap-10 items-center">
           {/* Left Column: Crisp Editorial Proposition + Single Primary CTA */}
           <div className="flex flex-col justify-center">
             <TypingHeading
@@ -78,11 +78,11 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
               start={isReady}
               speedMs={38}
               delayMs={180}
-              className="font-display text-[32px] sm:text-[42px] lg:text-[48px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1221] [text-wrap:balance]"
+              className="font-display text-[30px] sm:text-[40px] lg:text-[clamp(2.15rem,3.15vw,2.85rem)] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1221] [text-wrap:balance]"
             />
 
             <RevealUp delay={0.14} y={14}>
-              <p className="mt-5 max-w-[56ch] text-[15.5px] sm:text-[16px] leading-[1.7] text-[#475569]">
+              <p className="mt-4 max-w-[54ch] text-[14.5px] sm:text-[15.5px] leading-[1.65] text-[#475569]">
                 <strong className="font-semibold text-[#0F172A]">FairPay</strong> adalah ruang kerja
                 audit kompensasi yang menerjemahkan data penggajian menjadi diagnosis statistika
                 formal. Unggah dataset organisasi Anda atau gunakan data publik bawaan untuk
@@ -92,20 +92,20 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
             </RevealUp>
 
             {/* Primary CTA */}
-            <RevealUp delay={0.22} y={16} className="mt-8 flex flex-col items-start gap-3">
+            <RevealUp delay={0.22} y={16} className="mt-6 flex flex-col items-start gap-2.5">
               <motion.button
                 type="button"
                 onClick={onEnterDashboard}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#1562FF] px-7 py-3.5 text-[14.5px] font-semibold text-white shadow-[0_12px_28px_rgba(21,98,255,0.28)] transition-colors duration-200 hover:bg-[#0E51DB] hover:shadow-[0_16px_34px_rgba(21,98,255,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] focus-visible:ring-offset-2 whitespace-nowrap cursor-pointer"
+                className="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#1562FF] px-6 py-3 text-[14.5px] font-semibold text-white shadow-[0_12px_28px_rgba(21,98,255,0.28)] transition-colors duration-200 hover:bg-[#0E51DB] hover:shadow-[0_16px_34px_rgba(21,98,255,0.36)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] focus-visible:ring-offset-2 whitespace-nowrap cursor-pointer"
               >
                 <span>Buka Dashboard Audit</span>
                 <ArrowRight className="h-4.5 w-4.5 transition-transform duration-200 group-hover:translate-x-1" />
               </motion.button>
 
-              <p className="text-[12.5px] text-[#5B6B84]">
+              <p className="text-[12px] sm:text-[12.5px] text-[#5B6B84]">
                 Mendukung impor CSV/Excel, 2 dataset publik bawaan, dan ekspor laporan berdiagram.
               </p>
             </RevealUp>
@@ -114,75 +114,75 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
             <RevealUp
               delay={0.3}
               y={16}
-              className="mt-9 grid grid-cols-3 gap-4 border-t border-[#0C2B7E]/10 pt-6 max-w-lg"
+              className="mt-7 grid grid-cols-3 gap-4 border-t border-[#0C2B7E]/10 pt-5 max-w-lg"
             >
               <div>
-                <div className="font-mono text-[20px] sm:text-[22px] font-bold text-[#0C2B7E] tabular-nums">
+                <div className="font-mono text-[19px] sm:text-[21px] font-bold text-[#0C2B7E] tabular-nums">
                   3 Uji
                 </div>
-                <div className="mt-0.5 text-[12px] text-[#5B6B84]">
+                <div className="mt-0.5 text-[11.5px] sm:text-[12px] text-[#5B6B84]">
                   Normalitas, Levene &amp; Regresi
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[20px] sm:text-[22px] font-bold text-[#0C2B7E] tabular-nums">
+                <div className="font-mono text-[19px] sm:text-[21px] font-bold text-[#0C2B7E] tabular-nums">
                   α = 0,05
                 </div>
-                <div className="mt-0.5 text-[12px] text-[#5B6B84]">
+                <div className="mt-0.5 text-[11.5px] sm:text-[12px] text-[#5B6B84]">
                   Ambang signifikansi baku
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[20px] sm:text-[22px] font-bold text-[#0C2B7E] tabular-nums">
+                <div className="font-mono text-[19px] sm:text-[21px] font-bold text-[#0C2B7E] tabular-nums">
                   100%
                 </div>
-                <div className="mt-0.5 text-[12px] text-[#5B6B84]">
+                <div className="mt-0.5 text-[11.5px] sm:text-[12px] text-[#5B6B84]">
                   Simulasi aman di memori
                 </div>
               </div>
             </RevealUp>
           </div>
 
-          {/* Right Column: Signature FairPay Navy Architectural Card */}
-          <RevealUp delay={0.16} y={22} className="flex">
+          {/* Right Column: Compact FairPay Navy 2×2 Capabilities Card */}
+          <RevealUp delay={0.16} y={20} className="flex">
             <section
               aria-label="Ringkasan kapabilitas FairPay"
-              className="fairpay-sidebar-mesh fairpay-card-navy relative flex w-full flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.14] p-7 sm:p-8 text-white shadow-[0_22px_52px_-14px_rgba(12,43,126,0.32),0_4px_12px_rgba(12,43,126,0.12),inset_0_1px_0_rgba(255,255,255,0.22)]"
+              className="fairpay-sidebar-mesh fairpay-card-navy relative flex w-full flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.14] p-5 sm:p-6 text-white shadow-[0_22px_52px_-14px_rgba(12,43,126,0.32),0_4px_12px_rgba(12,43,126,0.12),inset_0_1px_0_rgba(255,255,255,0.22)]"
             >
               {/* Single Clean Architectural Ring Motif */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full border-[28px] border-white/[0.07]"
+                className="pointer-events-none absolute -top-20 -right-16 h-48 w-48 rounded-full border-[24px] border-white/[0.07]"
               />
 
               <div className="relative z-10">
-                <div className="text-[12px] font-medium tracking-wide text-[#9EB7EC]">
+                <div className="text-[11.5px] font-medium tracking-wide text-[#9EB7EC]">
                   Alur Kerja Audit FairPay
                 </div>
-                <h2 className="mt-2 font-display text-[22px] sm:text-[24px] font-bold tracking-tight leading-[1.24] text-white [text-wrap:balance]">
+                <h2 className="mt-1.5 font-display text-[19px] sm:text-[21px] font-bold tracking-tight leading-[1.24] text-white [text-wrap:balance]">
                   Empat modul audit dalam satu ruang kerja terpadu.
                 </h2>
 
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-4.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {PILLARS.map((item, idx) => (
                     <motion.div
                       key={item.index}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{
-                        duration: 0.38,
-                        delay: 0.22 + idx * 0.06,
+                        duration: 0.36,
+                        delay: 0.2 + idx * 0.05,
                         ease: [0.22, 1, 0.36, 1],
                       }}
-                      className="flex h-full flex-col rounded-2xl border border-white/[0.11] bg-white/[0.045] p-4 transition-colors duration-200 hover:border-white/[0.2] hover:bg-white/[0.08]"
+                      className="flex h-full flex-col rounded-[14px] border border-white/[0.11] bg-white/[0.045] p-3.5 transition-colors duration-200 hover:border-white/[0.2] hover:bg-white/[0.08]"
                     >
-                      <span className="font-mono text-[11.5px] font-semibold tracking-wider text-[#93C5FD] tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold tracking-wider text-[#93C5FD] tabular-nums">
                         {item.index}
                       </span>
-                      <h3 className="mt-2 text-[14px] font-bold text-white leading-snug">
+                      <h3 className="mt-1.5 text-[13.5px] font-bold text-white leading-snug">
                         {item.title}
                       </h3>
-                      <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#C7D7F8]">
+                      <p className="mt-1 text-[12px] leading-[1.52] text-[#C7D7F8]">
                         {item.description}
                       </p>
                     </motion.div>
@@ -190,7 +190,7 @@ export function WelcomeScreen({ isReady = true, onEnterDashboard }: WelcomeScree
                 </div>
               </div>
 
-              <div className="relative z-10 mt-6 flex items-center justify-between border-t border-white/14 pt-4 text-[12px] text-[#B7CAF4]">
+              <div className="relative z-10 mt-4 flex items-center justify-between border-t border-white/14 pt-3.5 text-[11.5px] text-[#B7CAF4]">
                 <span>Transparansi rumus lengkap di setiap metrik</span>
                 <span className="font-mono text-[11px] text-[#93C5FD]">Excel · CSV</span>
               </div>

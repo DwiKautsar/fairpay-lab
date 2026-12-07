@@ -190,6 +190,20 @@ input[type="range"].fairpay-slider::-moz-range-thumb {
     linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 24%, #F7FAFF 54%, #E8F1FF 82%, #D9E9FF 100%);
 }
 
+/* Precision 100dvh framing on desktop & tablet landscape, flexible scroll on short/portrait screens */
+.fairpay-welcome-viewport {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+@media (min-width: 1024px) and (min-height: 660px) {
+  .fairpay-welcome-viewport {
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: clip;
+  }
+}
+
 /* Clean minimal canvas for Dashboard Workspace */
 .fairpay-dashboard-bg {
   background-color: #F7FAFF;
