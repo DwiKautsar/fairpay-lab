@@ -66,6 +66,32 @@ async function startServer() {
     }
   });
 
+  app.get('/api/guide-pdf', (_req, res) => {
+    const candidates = [
+      path.resolve(__dirname, 'public', 'Buku_Panduan_FairPay.pdf'),
+      path.resolve(__dirname, 'dist', 'Buku_Panduan_FairPay.pdf'),
+    ];
+    const pdfPath = candidates.find((p) => fs.existsSync(p));
+    if (!pdfPath) {
+      res.status(404).json({ error: 'Berkas Buku Panduan PDF tidak ditemukan.' });
+      return;
+    }
+    try {
+      const pdfBuffer = fs.readFileSync(pdfPath);
+      if (pdfBuffer.length < 5 || pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        res.status(500).json({ error: 'Berkas PDF tidak valid.' });
+        return;
+      }
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="Buku_Panduan_FairPay.pdf"');
+      res.setHeader('Content-Length', String(pdfBuffer.length));
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(pdfBuffer);
+    } catch {
+      res.status(500).json({ error: 'Gagal membaca berkas Buku Panduan PDF.' });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

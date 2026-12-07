@@ -18,7 +18,7 @@ const DEVELOPERS = [
     dotClass: 'bg-[#059669]',
   },
   {
-    name: 'Dwi Rasyah Anandifa Kautsar',
+    name: 'Dwi Raysah Anandifa Kautsar',
     role: 'Product Manager',
     nim: '2401300',
     badgeClass: 'border-[#D7DAFF] bg-[#F1F2FF] text-[#3730A3]',

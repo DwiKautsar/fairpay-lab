@@ -253,12 +253,14 @@ export function Sidebar({
           </div>
 
           {/* Bottom Academic Footer */}
-          <div className="mt-auto px-5 pb-5 pt-6">
-            <div className="mb-4 h-px bg-gradient-to-r from-transparent via-white/14 to-transparent" />
-            <div className="text-[12.5px] font-bold text-white leading-tight">
-              Kelompok Gemini Stats 5A
+          <div className="mt-auto px-4.5 pb-5 pt-5">
+            <div className="mb-3.5 h-px bg-gradient-to-r from-transparent via-white/14 to-transparent" />
+            <div className="px-0.5">
+              <div className="text-[12.5px] font-bold text-white leading-tight">
+                Kelompok Gemini Stats 5A
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#91A9DE]">Probabilitas &amp; Statistika</div>
             </div>
-            <div className="mt-0.5 text-[11px] text-[#91A9DE]">Probabilitas &amp; Statistika</div>
           </div>
         </div>
       </div>

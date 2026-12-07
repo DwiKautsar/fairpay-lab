@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BookOpen,
   ChevronDown,
   Download,
   FileSpreadsheet,
@@ -17,6 +18,7 @@ interface TopBarProps {
   isExporting?: boolean;
   isTabLoading?: boolean;
   onOpenMobileMenu: () => void;
+  onOpenGuide: () => void;
   onOpenFilter: () => void;
   onExportExcel: () => void;
   onExportCsv: () => void;
@@ -30,6 +32,7 @@ export function TopBar({
   isExporting = false,
   isTabLoading = false,
   onOpenMobileMenu,
+  onOpenGuide,
   onOpenFilter,
   onExportExcel,
   onExportCsv,
@@ -97,14 +100,24 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Right: Filter & Export Dropdown Menu */}
-      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+      {/* Right: Panduan, Filter & Export Dropdown Menu */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenGuide}
+          aria-label="Buka Buku Panduan FairPay"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE7FF] bg-[#EEF4FF] px-3 sm:px-3.5 py-2.5 text-[13px] font-semibold text-[#0C2B7E] transition-colors hover:bg-[#E0ECFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <BookOpen className="h-4 w-4 text-[#1562FF]" />
+          <span className="hidden sm:inline">Panduan</span>
+        </button>
+
         <button
           type="button"
           disabled={!hasDataset}
           onClick={onOpenFilter}
           aria-label={`Filter dan pemetaan kolom${activeFilterCount > 0 ? ` (${activeFilterCount} aktif)` : ''}`}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#F3F5F9] px-3.5 py-2.5 text-[13px] font-medium text-[#334155] transition-colors hover:bg-[#E8ECF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#F3F5F9]"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#F3F5F9] px-3 sm:px-3.5 py-2.5 text-[13px] font-medium text-[#334155] transition-colors hover:bg-[#E8ECF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#F3F5F9]"
         >
           <Filter className="h-4 w-4 text-[#475569]" />
           <span className="hidden sm:inline">Filter</span>

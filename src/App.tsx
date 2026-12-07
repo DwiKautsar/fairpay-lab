@@ -63,6 +63,9 @@ const RawDataModal = lazy(() =>
 const UploadModal = lazy(() =>
   import('./components/UploadModal').then((m) => ({ default: m.UploadModal }))
 );
+const GuideModal = lazy(() =>
+  import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
+);
 
 const EMPTY_MAPPING: ColumnMapping = {
   salaryCol: '',
@@ -159,6 +162,7 @@ export default function App() {
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [rawDataModalOpen, setRawDataModalOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -505,6 +509,7 @@ export default function App() {
                     isExporting={isExporting}
                     isTabLoading={false}
                     onOpenMobileMenu={() => setMobileMenuOpen(true)}
+                    onOpenGuide={() => setGuideModalOpen(true)}
                     onOpenFilter={() => setFilterModalOpen(true)}
                     onExportExcel={() => void handleExportExcel()}
                     onExportCsv={() => void handleExportCsv()}
@@ -716,6 +721,21 @@ export default function App() {
             open={uploadModalOpen}
             onClose={() => setUploadModalOpen(false)}
             onDatasetLoaded={handleUploadedDataset}
+          />
+        </Suspense>
+      )}
+
+      {guideModalOpen && (
+        <Suspense fallback={null}>
+          <GuideModal
+            open={guideModalOpen}
+            onClose={() => setGuideModalOpen(false)}
+            onDownloadPdf={() =>
+              showToast(
+                'Buku Panduan (PDF) diunduh',
+                'Panduan 6 halaman siap dibaca di perangkat atau dicetak.'
+              )
+            }
           />
         </Suspense>
       )}
