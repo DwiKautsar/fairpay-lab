@@ -41,7 +41,7 @@ test('guide includes complete developer team and lecturer profiles', () => {
       { name: 'Dwi Raysah Anandifa Kautsar', nim: '2401300', role: 'Product Manager' },
     ]
   );
-  assert.equal(GUIDE_LECTURER.name, 'Muh. Asriadi AM, S.Pd., M.Pd.');
+  assert.equal(GUIDE_LECTURER.name, 'Dr. Muh. Asriadi AM, S.Pd., M.Pd.');
 });
 
 test('generated FairPay PDF handbook exists and is a valid PDF document', () => {

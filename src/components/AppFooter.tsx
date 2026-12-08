@@ -27,7 +27,7 @@ const DEVELOPERS = [
 ];
 
 const LECTURER = {
-  name: 'Muh. Asriadi AM, S.Pd., M.Pd.',
+  name: 'Dr. Muh. Asriadi AM, S.Pd., M.Pd.',
   course: 'Probabilitas dan Statistika',
 };
 

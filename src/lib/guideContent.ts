@@ -186,7 +186,7 @@ export const GUIDE_DEVELOPERS: GuideDeveloper[] = [
 ];
 
 export const GUIDE_LECTURER = {
-  name: 'Muh. Asriadi AM, S.Pd., M.Pd.',
+  name: 'Dr. Muh. Asriadi AM, S.Pd., M.Pd.',
   roleLabel: 'Dosen Pengampu',
   course: 'Mata Kuliah Probabilitas dan Statistika',
   note: 'Pembimbing akademik dalam perancangan metodologi pengujian statistika dan validasi interpretasi analisis pada aplikasi FairPay.',
