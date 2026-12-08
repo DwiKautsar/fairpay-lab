@@ -17,6 +17,7 @@ import type {
   CurrencyDisplayMode,
   DatasetBundle,
   DatasetKey,
+  OfferBasisMode,
   TabId,
 } from './types/fairpay';
 import { BUILTIN_DATASETS } from './lib/datasets';
@@ -184,6 +185,7 @@ export default function App() {
   const [subsidyPct, setSubsidyPct] = useState(12);
   const [loyaltyPct, setLoyaltyPct] = useState(8);
   const [candidateYears, setCandidateYears] = useState(5);
+  const [offerBasis, setOfferBasis] = useState<OfferBasisMode>('current');
 
   // Modals & mobile drawer
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -419,8 +421,12 @@ export default function App() {
   // Candidate fair salary prediction
   const candidateOffer = useMemo(() => {
     if (!analysis) return null;
-    return predictCandidateOffer(analysis.linearity, deferredCandidateYears);
-  }, [analysis, deferredCandidateYears]);
+    const basisLinearity =
+      offerBasis === 'simulated' && simulation?.afterLinearity
+        ? simulation.afterLinearity
+        : analysis.linearity;
+    return predictCandidateOffer(basisLinearity, deferredCandidateYears);
+  }, [analysis, offerBasis, simulation, deferredCandidateYears]);
 
   const activeFilterCount = filters.departments.length + filters.groups.length;
 
@@ -435,6 +441,10 @@ export default function App() {
             runPolicySimulation(workingRows, mapping, filters, subsidyPct, loyaltyPct)
         ),
       ]);
+      const exportOffer =
+        offerBasis === 'simulated' && activeSim.afterLinearity
+          ? predictCandidateOffer(activeSim.afterLinearity, candidateYears)
+          : candidateOffer;
       await exportAuditReportXlsx({
         datasetName: activeDataset.name,
         mapping,
@@ -442,9 +452,9 @@ export default function App() {
         analysis,
         simulation: activeSim,
         candidateYears,
-        offerLower: candidateOffer.lowerBound,
-        offerMid: candidateOffer.predictedSalary,
-        offerUpper: candidateOffer.upperBound,
+        offerLower: exportOffer.lowerBound,
+        offerMid: exportOffer.predictedSalary,
+        offerUpper: exportOffer.upperBound,
         rows: cleaned.records.map((r) => r.raw),
       });
       showToast(
@@ -462,6 +472,10 @@ export default function App() {
     const activeSim =
       simulation ??
       runPolicySimulation(workingRows, mapping, filters, subsidyPct, loyaltyPct);
+    const exportOffer =
+      offerBasis === 'simulated' && activeSim.afterLinearity
+        ? predictCandidateOffer(activeSim.afterLinearity, candidateYears)
+        : candidateOffer;
     exportAuditReportCsv({
       datasetName: activeDataset.name,
       mapping,
@@ -469,9 +483,9 @@ export default function App() {
       analysis,
       simulation: activeSim,
       candidateYears,
-      offerLower: candidateOffer.lowerBound,
-      offerMid: candidateOffer.predictedSalary,
-      offerUpper: candidateOffer.upperBound,
+      offerLower: exportOffer.lowerBound,
+      offerMid: exportOffer.predictedSalary,
+      offerUpper: exportOffer.upperBound,
       rows: cleaned.records.map((r) => r.raw),
     });
     showToast(
@@ -718,6 +732,8 @@ export default function App() {
                     simulation={simulation}
                     candidateYears={candidateYears}
                     onChangeCandidateYears={setCandidateYears}
+                    offerBasis={offerBasis}
+                    onChangeOfferBasis={setOfferBasis}
                     candidateOffer={candidateOffer}
                     currency={effectiveCurrency}
                     onNavigateTab={handleSelectTab}

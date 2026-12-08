@@ -17,6 +17,8 @@ export type CurrencyCode =
 
 export type CurrencyDisplayMode = 'dataset' | 'convert_idr';
 
+export type OfferBasisMode = 'current' | 'simulated';
+
 export interface DataRow {
   [key: string]: string | number | null | undefined;
 }
@@ -194,6 +196,7 @@ export interface SimulationResult {
   additionalBudget: number;
   budgetPctIncrease: number;
   simulatedSalaries?: number[];
+  afterLinearity?: LinearityResult;
   normalityPassed: boolean;
   homogeneityPassed: boolean;
   gapPassed: boolean;

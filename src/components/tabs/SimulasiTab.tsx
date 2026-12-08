@@ -1,5 +1,11 @@
 import { ArrowLeft, ArrowRight, Check, RotateCcw, ShieldCheck } from 'lucide-react';
-import type { CandidateOfferResult, CurrencyCode, SimulationResult, TabId } from '../../types/fairpay';
+import type {
+  CandidateOfferResult,
+  CurrencyCode,
+  OfferBasisMode,
+  SimulationResult,
+  TabId,
+} from '../../types/fairpay';
 import {
   formatBudgetK,
   formatDecimalComma,
@@ -21,6 +27,8 @@ interface SimulasiTabProps {
   simulation: SimulationResult;
   candidateYears: number;
   onChangeCandidateYears: (v: number) => void;
+  offerBasis: OfferBasisMode;
+  onChangeOfferBasis: (mode: OfferBasisMode) => void;
   candidateOffer: CandidateOfferResult;
   currency: CurrencyCode;
   onNavigateTab?: (tab: TabId) => void;
@@ -41,6 +49,8 @@ export function SimulasiTab({
   simulation,
   candidateYears,
   onChangeCandidateYears,
+  offerBasis,
+  onChangeOfferBasis,
   candidateOffer,
   currency,
   onNavigateTab,
@@ -211,18 +221,32 @@ export function SimulasiTab({
             </div>
 
             {/* Budget Impact Readout */}
-            <div className="mt-8 border-t border-[#E6EAF2] pt-5">
-              <div className="text-[12.5px] font-medium text-[#64748B]">
-                Estimasi tambahan anggaran
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="font-mono text-[28px] sm:text-[30px] font-bold tracking-tight text-[#0F172A] tabular-nums">
-                  {formatBudgetK(simulation.additionalBudget, currency)}
+            <div className="mt-8 border-t border-[#E6EAF2] pt-5 space-y-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="text-[12.5px] font-medium text-[#64748B]">
+                  Anggaran gaji awal
                 </span>
-                <span className="text-[13px] text-[#64748B]">/tahun</span>
+                <div className="flex items-baseline gap-1 text-right">
+                  <span className="font-mono text-[15px] font-semibold tracking-tight text-[#334155] tabular-nums">
+                    {formatBudgetK(simulation.before.totalPayroll, currency)}
+                  </span>
+                  <span className="text-[12px] text-[#94A3B8]">/tahun</span>
+                </div>
               </div>
-              <div className="mt-1 text-[12.5px] font-medium text-[#C25E00] tabular-nums">
-                +{formatPercentDot(simulation.budgetPctIncrease, 1)} dari payroll saat ini
+
+              <div className="border-t border-[#EEF1F7] pt-3.5">
+                <div className="text-[12.5px] font-medium text-[#64748B]">
+                  Estimasi tambahan anggaran
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-mono text-[28px] sm:text-[30px] font-bold tracking-tight text-[#0F172A] tabular-nums">
+                    {formatBudgetK(simulation.additionalBudget, currency)}
+                  </span>
+                  <span className="text-[13px] text-[#64748B]">/tahun</span>
+                </div>
+                <div className="mt-1 text-[12.5px] font-medium text-[#C25E00] tabular-nums">
+                  +{formatPercentDot(simulation.budgetPctIncrease, 1)} dari payroll saat ini
+                </div>
               </div>
             </div>
           </section>
@@ -451,6 +475,36 @@ export function SimulasiTab({
               <p className="mt-1.5 text-[13.5px] text-[#64748B] leading-relaxed">
                 Prediksi berbasis garis regresi agar tawaran baru tidak merusak struktur keadilan.
               </p>
+              <div
+                role="group"
+                aria-label="Acuan kalkulator tawaran"
+                className="mt-4 inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EEF1F6] p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={offerBasis === 'current'}
+                  onClick={() => onChangeOfferBasis('current')}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] ${
+                    offerBasis === 'current'
+                      ? 'bg-white text-[#0C2B7E] shadow-2xs'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Struktur saat ini
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={offerBasis === 'simulated'}
+                  onClick={() => onChangeOfferBasis('simulated')}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1562FF] ${
+                    offerBasis === 'simulated'
+                      ? 'bg-white text-[#0C2B7E] shadow-2xs'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Setelah simulasi
+                </button>
+              </div>
             </div>
 
             <div>
@@ -486,6 +540,11 @@ export function SimulasiTab({
               </div>
               <div className="mt-1 text-[12.5px] text-[#94A3B8] tabular-nums">
                 Prediksi tengah {formatSalaryK(candidateOffer.predictedSalary, 1, currency)}
+              </div>
+              <div className="mt-1 text-[11.5px] font-medium text-[#64748B]">
+                {offerBasis === 'simulated'
+                  ? `Acuan: setelah simulasi (${subsidyPct}% · ${loyaltyPct}%)`
+                  : 'Acuan: struktur gaji saat ini'}
               </div>
             </div>
           </div>

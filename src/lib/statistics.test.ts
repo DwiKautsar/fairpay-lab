@@ -104,6 +104,12 @@ test('Candidate offer calculator scales monotonically with experience years', ()
   assert.ok(junior.lowerBound < junior.predictedSalary && junior.predictedSalary < junior.upperBound);
   assert.ok(junior.predictedSalary < mid.predictedSalary);
   assert.ok(mid.predictedSalary < senior.predictedSalary);
+
+  const balancedSim = runPolicySimulation(ds.rows, ds.defaultMapping, EMPTY_FILTERS, 12, 8);
+  assert.ok(balancedSim.afterLinearity, 'Expected simulation to expose afterLinearity');
+  const simMid = predictCandidateOffer(balancedSim.afterLinearity!, 5);
+  assert.ok(simMid.lowerBound < simMid.predictedSalary && simMid.predictedSalary < simMid.upperBound);
+  assert.notEqual(Math.round(simMid.predictedSalary), Math.round(mid.predictedSalary));
 });
 
 test('Missing value cleaner drops NaN/null rows and reports dropped count (PRD Section 6.2)', () => {
