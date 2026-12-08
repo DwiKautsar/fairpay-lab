@@ -171,6 +171,11 @@ export interface SimulationResult {
     leveneF: number;
     leveneP: number;
     gapPct: number;
+    rSquaredLinear: number;
+    pDeviation: number;
+    slope: number;
+    isLinear: boolean;
+    hasCareerPlateau: boolean;
     totalPayroll: number;
   };
   after: {
@@ -179,13 +184,20 @@ export interface SimulationResult {
     leveneF: number;
     leveneP: number;
     gapPct: number;
+    rSquaredLinear: number;
+    pDeviation: number;
+    slope: number;
+    isLinear: boolean;
+    hasCareerPlateau: boolean;
     totalPayroll: number;
   };
   additionalBudget: number;
   budgetPctIncrease: number;
+  simulatedSalaries?: number[];
   normalityPassed: boolean;
   homogeneityPassed: boolean;
   gapPassed: boolean;
+  linearityPassed: boolean;
   allAssumptionsPassed: boolean;
 }
 

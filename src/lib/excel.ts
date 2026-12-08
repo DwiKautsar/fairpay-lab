@@ -10,7 +10,7 @@ import type {
 import { detectColumnMapping } from './datasets';
 import { detectDatasetCurrency, getCurrencyConfig } from './currency';
 import { formatCurrencyFull } from './format';
-import { parseNumericValue } from './statistics';
+import { getLinearityStatusMeta, parseNumericValue } from './statistics';
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -257,17 +257,23 @@ function computeSimulatedRowMetrics(
   mapping: ColumnMapping,
   medianSalary: number,
   subsidyPct: number,
-  loyaltyPct: number
+  loyaltyPct: number,
+  exactSimulatedSalary?: number
 ) {
   const rawSalary = parseNumericValue(row[mapping.salaryCol]);
   const salary = rawSalary !== null ? rawSalary : 0;
   const rawExp = parseNumericValue(row[mapping.experienceCol]);
   const exp = rawExp !== null ? Math.max(0, rawExp) : 0;
 
-  const subsidyMultiplier = salary > 0 && salary < medianSalary ? 1 + subsidyPct / 100 : 1;
-  const experienceFactor = Math.min(exp / 10, 1.5);
-  const loyaltyAdd = salary * (loyaltyPct / 100) * (experienceFactor * 0.5);
-  const simulatedSalary = Math.round(salary * subsidyMultiplier + loyaltyAdd);
+  let simulatedSalary: number;
+  if (typeof exactSimulatedSalary === 'number' && Number.isFinite(exactSimulatedSalary)) {
+    simulatedSalary = Math.round(exactSimulatedSalary);
+  } else {
+    const subsidyMultiplier = salary > 0 && salary < medianSalary ? 1 + subsidyPct / 100 : 1;
+    const experienceFactor = Math.min(exp / 10, 1.5);
+    const loyaltyAdd = salary * (loyaltyPct / 100) * (experienceFactor * 0.5);
+    simulatedSalary = Math.round(salary * subsidyMultiplier + loyaltyAdd);
+  }
   const delta = simulatedSalary - Math.round(salary);
   const pctIncrease = salary > 0 ? Number(((delta / salary) * 100).toFixed(2)) : 0;
 
@@ -357,7 +363,7 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     ['Rasio Sebaran Varians', Number(analysis.kpi.varianceRatio.toFixed(2)), `${analysis.kpi.widerVarianceGroup} lebih lebar ${analysis.kpi.varianceRatio.toFixed(1)}×`],
     ['Status Uji Normalitas (Asli)', analysis.normalityRaw.isNormal ? 'Normal' : 'Tidak Normal', `W = ${analysis.normalityRaw.wStatistic.toFixed(3)}, p = ${analysis.normalityRaw.pValue.toFixed(4)}`],
     ['Status Uji Homogenitas', analysis.homogeneity.isHomogeneous ? 'Homogen' : 'Heterogen', `F = ${analysis.homogeneity.fStatistic.toFixed(3)}, p = ${analysis.homogeneity.pValue.toFixed(4)}`],
-    ['Status Uji Linearitas', analysis.linearity.isLinear ? 'Cukup Linear' : 'Non-Linear / Plateau', `R² = ${analysis.linearity.rSquaredLinear.toFixed(3)}, F-Dev = ${analysis.linearity.fDeviation.toFixed(3)}`],
+    ['Status Uji Linearitas', getLinearityStatusMeta(analysis.linearity).badgeLabel, `R² = ${analysis.linearity.rSquaredLinear.toFixed(3)}, F-Dev = ${analysis.linearity.fDeviation.toFixed(3)}`],
   ];
   summaryRows.forEach((r) => wsSummary.addRow(r));
   styleDataRows(wsSummary, 5, 4 + summaryRows.length);
@@ -438,7 +444,7 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
       'Uji Linearitas Regresi (Linear vs Kuadratik)',
       `R² = ${analysis.linearity.rSquaredLinear.toFixed(4)} | F-Dev = ${analysis.linearity.fDeviation.toFixed(3)}`,
       Number(analysis.linearity.pDeviation.toFixed(5)),
-      analysis.linearity.isLinear ? 'Cukup Linear' : 'Terindikasi Plateau / Non-Linear',
+      getLinearityStatusMeta(analysis.linearity).badgeLabel,
       analysis.kpi.validRows,
       `Kenaikan rata-rata ~${formatCurrencyFull(analysis.linearity.slope, currency)}/tahun pengalaman.`,
     ],
@@ -528,6 +534,16 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
       simulation.gapPassed ? 'Lolos (<= 5%)' : 'Belum Lolos',
     ],
     [
+      'Linearitas Regresi (R² Linear)',
+      Number(simulation.before.rSquaredLinear.toFixed(4)),
+      Number(simulation.after.rSquaredLinear.toFixed(4)),
+      simulation.linearityPassed
+        ? 'Cukup Linear'
+        : simulation.after.hasCareerPlateau
+          ? 'Career Plateau'
+          : 'Linear Lemah',
+    ],
+    [
       `Estimasi Tambahan Anggaran (${currency}/tahun)`,
       0,
       Math.round(simulation.additionalBudget),
@@ -542,12 +558,12 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
   ];
   simRows.forEach((r) => wsSim.addRow(r));
   styleDataRows(wsSim, 5, 4 + simRows.length);
-  wsSim.getCell('C10').numFmt = currCfg.excelNumFmt;
+  wsSim.getCell('C11').numFmt = currCfg.excelNumFmt;
 
   if (simChartPng) {
     const imgId = wb.addImage({ base64: simChartPng, extension: 'png' });
     wsSim.addImage(imgId, {
-      tl: { col: 0, row: 13 },
+      tl: { col: 0, row: 14 },
       ext: { width: 580, height: 274 },
     });
   }
@@ -640,13 +656,18 @@ export async function exportAuditReportXlsx(params: ExportAuditReportParams): Pr
     width: Math.min(26, Math.max(13, col.length + 4)),
   }));
 
-  cappedRows.forEach((row) => {
+  cappedRows.forEach((row, idx) => {
+    const exactSim =
+      simulation.simulatedSalaries && simulation.simulatedSalaries.length === rows.length
+        ? simulation.simulatedSalaries[idx]
+        : undefined;
     const sim = computeSimulatedRowMetrics(
       row,
       mapping,
       analysis.kpi.medianSalary,
       simulation.subsidyPct,
-      simulation.loyaltyPct
+      simulation.loyaltyPct,
+      exactSim
     );
     wsData.addRow({
       ...row,
@@ -721,13 +742,19 @@ export function exportAuditReportCsv(params: ExportAuditReportParams): void {
   const leveneP = analysis.homogeneity.pValue.toFixed(5);
   const linR2 = analysis.linearity.rSquaredLinear.toFixed(4);
 
-  for (const row of rows) {
+  for (let idx = 0; idx < rows.length; idx++) {
+    const row = rows[idx];
+    const exactSim =
+      simulation.simulatedSalaries && simulation.simulatedSalaries.length === rows.length
+        ? simulation.simulatedSalaries[idx]
+        : undefined;
     const sim = computeSimulatedRowMetrics(
       row,
       mapping,
       analysis.kpi.medianSalary,
       simulation.subsidyPct,
-      simulation.loyaltyPct
+      simulation.loyaltyPct,
+      exactSim
     );
     const values = [
       ...originalCols.map((col) => row[col]),

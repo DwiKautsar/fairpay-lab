@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, RotateCcw, ShieldCheck } from 'lucide-rea
 import type { CandidateOfferResult, CurrencyCode, SimulationResult, TabId } from '../../types/fairpay';
 import {
   formatBudgetK,
+  formatDecimalComma,
   formatPercentComma,
   formatPercentDot,
   formatPValueCompact,
@@ -351,6 +352,42 @@ export function SimulasiTab({
                         }`}
                       >
                         {simulation.gapPassed ? 'Lolos' : 'Belum'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row 4: Linearitas */}
+                  <div className="grid grid-cols-[minmax(0,1fr)_68px_76px] sm:grid-cols-[minmax(0,1fr)_96px_104px] items-start gap-2 sm:gap-3 py-4">
+                    <div className="min-w-0">
+                      <div className="flex min-h-[24px] items-center gap-1.5 text-[13.5px] sm:text-[14.5px] font-bold text-[#0F172A] leading-snug">
+                        <span className="truncate">Linearitas</span>
+                        <FormulaInfoButton formulaId="regressionLinearity" />
+                      </div>
+                      <div className="mt-0.5 text-[11.5px] sm:text-[12px] text-[#94A3B8] leading-snug">
+                        Regresi · R² Linear
+                      </div>
+                    </div>
+                    <div className="flex min-h-[24px] items-center justify-end font-mono text-[12.5px] sm:text-[14px] text-[#94A3B8] line-through tabular-nums whitespace-nowrap">
+                      {formatDecimalComma(simulation.before.rSquaredLinear, 3)}
+                    </div>
+                    <div className="text-right">
+                      <div
+                        className={`flex min-h-[24px] items-center justify-end font-mono text-[13.5px] sm:text-[15.5px] font-semibold tabular-nums whitespace-nowrap ${
+                          simulation.linearityPassed ? 'text-[#059669]' : 'text-[#B45309]'
+                        }`}
+                      >
+                        {formatDecimalComma(simulation.after.rSquaredLinear, 3)}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-[11.5px] sm:text-[12px] font-semibold leading-snug ${
+                          simulation.linearityPassed ? 'text-[#059669]' : 'text-[#B45309]'
+                        }`}
+                      >
+                        {simulation.linearityPassed
+                          ? 'Cukup linear'
+                          : simulation.after.hasCareerPlateau
+                            ? 'Plateau'
+                            : 'Linear lemah'}
                       </div>
                     </div>
                   </div>

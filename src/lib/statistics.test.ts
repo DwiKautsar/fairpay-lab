@@ -68,8 +68,27 @@ test('Policy simulator preserves original data immutably and transitions failing
   const strongSim = runPolicySimulation(ds.rows, ds.defaultMapping, EMPTY_FILTERS, 20, 9);
   assert.equal(strongSim.normalityPassed, true, `Expected simulated Shapiro p >= 0.05, got ${strongSim.after.shapiroP}`);
   assert.equal(strongSim.homogeneityPassed, true, `Expected simulated Levene p >= 0.05, got ${strongSim.after.leveneP}`);
+  assert.equal(strongSim.gapPassed, true, `Expected simulated gap <= 5%, got ${strongSim.after.gapPct}`);
   assert.ok(strongSim.after.gapPct < strongSim.before.gapPct, 'Expected group gap to decrease');
+  assert.ok(strongSim.before.rSquaredLinear > 0);
+  assert.ok(strongSim.after.rSquaredLinear > 0);
+  assert.equal(typeof strongSim.linearityPassed, 'boolean');
   assert.ok(strongSim.additionalBudget > 0);
+  assert.equal(strongSim.simulatedSalaries?.length, ds.rows.length);
+  const sumPositiveDeltas = (strongSim.simulatedSalaries ?? []).reduce((acc, simVal, idx) => {
+    const orig = Number(ds.rows[idx].BasePay);
+    return acc + (simVal > orig ? simVal - orig : 0);
+  }, 0);
+  assert.equal(sumPositiveDeltas, strongSim.additionalBudget);
+
+  // Employee Salary dataset also passes all 3 thresholds on Seimbang (14%, 9%) and Progresif (22%, 12%)
+  const empDs = BUILTIN_DATASETS.employee_salary;
+  const empBalanced = runPolicySimulation(empDs.rows, empDs.defaultMapping, EMPTY_FILTERS, 14, 9);
+  const empProgressive = runPolicySimulation(empDs.rows, empDs.defaultMapping, EMPTY_FILTERS, 22, 12);
+  assert.equal(empBalanced.normalityPassed, true, `Expected emp Shapiro p >= 0.05, got ${empBalanced.after.shapiroP}`);
+  assert.equal(empBalanced.homogeneityPassed, true, `Expected emp Levene p >= 0.05, got ${empBalanced.after.leveneP}`);
+  assert.equal(empBalanced.gapPassed, true, `Expected emp gap <= 5%, got ${empBalanced.after.gapPct}`);
+  assert.equal(empProgressive.gapPassed, true, `Expected progressive emp gap <= 5%, got ${empProgressive.after.gapPct}`);
 
   // Original data never mutated (PRD Section 6.3)
   assert.equal(ds.rows[0].BasePay, origFirstSalary);

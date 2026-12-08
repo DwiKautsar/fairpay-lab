@@ -9,6 +9,7 @@ import {
   formatSalaryK,
   formatSalaryKWhole,
 } from '../../lib/format';
+import { getLinearityStatusMeta } from '../../lib/statistics';
 import { FormulaInfoButton } from '../FormulaInfoButton';
 import { RevealUp, TypingHeading } from '../MotionPrimitives';
 
@@ -67,6 +68,7 @@ export function LinearitasTab({
 
   const r2Delta = Math.max(0, linearity.rSquaredQuadratic - linearity.rSquaredLinear);
   const slopeSign = linearity.slope >= 0 ? '+' : '−';
+  const linMeta = getLinearityStatusMeta(linearity);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -129,23 +131,21 @@ export function LinearitasTab({
             <div className="col-span-2 xl:col-span-1 flex flex-col sm:flex-row sm:items-center gap-3.5 p-5 sm:p-6">
               <span
                 className={`inline-flex items-center gap-1.5 self-start sm:self-center rounded-full px-3 py-1.5 font-mono text-[11.5px] font-semibold whitespace-nowrap shrink-0 ${
-                  linearity.hasCareerPlateau
-                    ? 'bg-[#FEF3C7] text-[#B45309]'
-                    : 'bg-[#E6F8F1] text-[#059669]'
+                  linMeta.isPositive
+                    ? 'bg-[#E6F8F1] text-[#059669]'
+                    : 'bg-[#FEF3C7] text-[#B45309]'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    linearity.hasCareerPlateau ? 'bg-[#B45309]' : 'bg-[#059669]'
+                    linMeta.isPositive ? 'bg-[#059669]' : 'bg-[#B45309]'
                   }`}
                   aria-hidden="true"
                 />
-                {linearity.hasCareerPlateau ? 'Career plateau' : 'Cukup linear'}
+                {linMeta.badgeLabel}
               </span>
               <p className="text-[13.5px] text-[#475569] leading-relaxed">
-                {linearity.hasCareerPlateau
-                  ? 'Kurva kuadratik signifikan lebih cocok (p < 0,05). Kenaikan gaji cenderung melandai di masa kerja tinggi.'
-                  : 'Hubungan gaji dan pengalaman mengikuti pola linear yang konsisten tanpa indikasi jenuh karir yang tajam.'}
+                {linMeta.explanation}
               </p>
             </div>
           </div>
@@ -162,7 +162,7 @@ export function LinearitasTab({
               </div>
               <h2 className="mt-1.5 flex items-center gap-2 text-[19px] sm:text-[21px] font-bold tracking-tight text-[#0F172A]">
                 <span>Hubungan gaji vs {expHumanLabel} &amp; deteksi titik jenuh karir</span>
-                <FormulaInfoButton formulaId="regressionLinearity" />
+                <FormulaInfoButton formulaId="regressionModel" />
               </h2>
             </div>
 

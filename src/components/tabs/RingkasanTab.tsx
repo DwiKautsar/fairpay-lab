@@ -16,6 +16,7 @@ import {
   formatSalaryK,
   formatSalaryKWhole,
 } from '../../lib/format';
+import { getLinearityStatusMeta } from '../../lib/statistics';
 import { FormulaInfoButton } from '../FormulaInfoButton';
 import { RevealUp, TypingHeading } from '../MotionPrimitives';
 
@@ -39,6 +40,7 @@ export function RingkasanTab({
   onOpenRawData,
 }: RingkasanTabProps) {
   const { kpi, departments, normalityRaw, homogeneity, linearity } = analysis;
+  const linMeta = getLinearityStatusMeta(linearity);
   const [hoveredDept, setHoveredDept] = useState<string | null>(null);
 
   // Dynamic nice axis ceiling for any currency magnitude (IDR, USD, EUR, etc.)
@@ -46,7 +48,7 @@ export function RingkasanTab({
   const { yMax: axisMax } = computeNiceAxisBounds(0, highestDeptMean, true);
   const axisTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => axisMax * t);
 
-  const isEquityWarning = !normalityRaw.isNormal || !homogeneity.isHomogeneous || kpi.groupGapPct >= 5;
+  const isEquityWarning = !normalityRaw.isNormal || !homogeneity.isHomogeneous || kpi.groupGapPct > 5;
   const meanAboveMedian = kpi.meanVsMedianPct >= 0;
 
   return (
@@ -158,10 +160,10 @@ export function RingkasanTab({
             </div>
             <div
               className={`mt-0.5 text-[12px] font-medium ${
-                kpi.groupGapPct >= 5 ? 'text-[#C25E00]' : 'text-[#059669]'
+                kpi.groupGapPct > 5 ? 'text-[#C25E00]' : 'text-[#059669]'
               }`}
             >
-              {kpi.groupGapPct >= 5 ? 'Perlu ditinjau' : 'Dalam batas wajar'}
+              {kpi.groupGapPct > 5 ? 'Perlu ditinjau' : 'Dalam batas wajar'}
             </div>
           </div>
         </RevealUp>
@@ -463,18 +465,18 @@ export function RingkasanTab({
               </div>
               <span
                 className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium ${
-                  linearity.isLinear
+                  linMeta.isPositive
                     ? 'bg-[#E6F8F1] text-[#059669]'
                     : 'bg-[#FEF3C7] text-[#B45309]'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    linearity.isLinear ? 'bg-[#059669]' : 'bg-[#B45309]'
+                    linMeta.isPositive ? 'bg-[#059669]' : 'bg-[#B45309]'
                   }`}
                   aria-hidden="true"
                 />
-                {linearity.isLinear ? 'Cukup linear' : 'Terindikasi plateau'}
+                {linMeta.badgeLabel}
               </span>
             </div>
             </div>

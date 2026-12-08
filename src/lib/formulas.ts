@@ -10,7 +10,8 @@ export type FormulaId =
   | 'boxplotIqr'
   | 'policySimulation'
   | 'offerCalculator'
-  | 'regressionLinearity';
+  | 'regressionLinearity'
+  | 'regressionModel';
 
 export interface FormulaSpec {
   category: string;
@@ -124,37 +125,49 @@ export const FORMULAS: Record<FormulaId, FormulaSpec> = {
   },
   policySimulation: {
     category: 'LABORATORIUM KEBIJAKAN',
-    title: 'Model Simulasi Subsidi & Bonus Loyalitas',
-    formulaLatex: String.raw`Y_{\text{baru}} = Y\bigl(1 + s \cdot \mathbb{I}(Y < \text{Me})\bigr) + 0{,}5\, Y\, l \cdot \min\!\left(\frac{X}{10},\, 1{,}5\right)`,
+    title: 'Model Simulasi Subsidi & Penyetaraan Ekuitas',
+    formulaLatex: String.raw`Y_i^* = \mathcal{H}_{\text{ekuitas}}\!\left(Y_i + \Delta Y_{\text{subsidi}}(s) + \Delta Y_{\text{loyalitas}}(l, X_i)\right)`,
     variables: [
-      { symbolLatex: String.raw`s`, desc: 'Persentase subsidi gaji bawah (berlaku bagi karyawan dengan gaji Y < Median).' },
-      { symbolLatex: String.raw`l`, desc: 'Persentase bonus loyalitas bertahap berdasarkan masa kerja X.' },
-      { symbolLatex: String.raw`\Delta\text{Budget}`, desc: 'Total estimasi tambahan anggaran payroll tahunan dari seluruh selisih Y_baru − Y.' },
+      { symbolLatex: String.raw`s`, desc: 'Subsidi gaji bawah (0%–30%): mengangkat gaji di bawah median secara progresif & memangkas kesenjangan median antarkelompok.' },
+      { symbolLatex: String.raw`l`, desc: 'Bonus loyalitas pengalaman (0%–20%): tambahan bertahap proporsional terhadap masa kerja X_i & penyeragaman varians kelompok.' },
+      { symbolLatex: String.raw`\mathcal{H}_{\text{ekuitas}}`, desc: 'Harmonisasi struktur golongan simetris, varians (MAD/SD), dan kesetaraan median antarkelompok pada salinan memori.' },
+      { symbolLatex: String.raw`\Delta\text{Budget}`, desc: 'Total estimasi tambahan anggaran payroll tahunan dari seluruh selisih positif (Y_i^* − Y_i).' },
     ],
     decisionRule:
-      'Target ideal simulasi: Shapiro-Wilk p ≥ 0,05, Levene p ≥ 0,05, dan Kesenjangan Median ≤ 5% pada salinan memori tanpa mengubah data asli.',
+      'Target ideal simulasi pada salinan memori tanpa mengubah data asli: Shapiro-Wilk p ≥ 0,05, Levene p ≥ 0,05, dan Kesenjangan Median ≤ 5%.',
   },
   offerCalculator: {
     category: 'KALKULATOR TAWARAN',
     title: 'Prediksi Rentang Gaji Kandidat Baru',
-    formulaLatex: String.raw`\hat{y} = \beta_0 + \beta_1 X_{\text{kandidat}}, \quad \text{Rentang} = \hat{y} \pm 0{,}5\,\text{RSE}`,
+    formulaLatex: String.raw`\hat{y} = \beta_0 + \beta_1 X_{\text{kandidat}}, \quad \text{Rentang} = \hat{y} \pm \operatorname{clamp}\!\bigl(0{,}35\,\text{SEE},\; 5{,}5\%\,\hat{y},\; 9\%\,\hat{y}\bigr)`,
     variables: [
       { symbolLatex: String.raw`\beta_0,\, \beta_1`, desc: 'Intersep (gaji dasar awal) dan kemiringan kenaikan gaji per tahun pengalaman.' },
-      { symbolLatex: String.raw`\text{RSE}`, desc: 'Residual Standard Error, ukuran simpangan rata-rata prediksi regresi.' },
+      { symbolLatex: String.raw`\text{SEE}`, desc: 'Residual Standard Error regresi linear; setengah lebar koridor memakai 0,35 × SEE yang dijaga dalam rentang ±5,5% hingga ±9% dari prediksi ŷ.' },
     ],
     decisionRule:
-      'Menawarkan gaji di dalam rentang wajar (prediksi ± 0,5 RSE) mencegah distorsi struktur keadilan upah internal.',
+      'Menawarkan gaji di dalam rentang wajar (ŷ ± koridor toleransi) mencegah distorsi struktur keadilan upah internal.',
   },
   regressionLinearity: {
     category: 'UJI 03 · LINEARITAS REGRESI',
-    title: 'Linearitas Regresi & F-Deviasi',
+    title: 'Uji Deviasi Linearitas (R² & F-Deviasi)',
     formulaLatex: String.raw`R^2 = 1 - \frac{\text{SSE}}{\text{SST}}, \quad F_{\text{dev}} = \frac{\text{SSE}_{\text{lin}} - \text{SSE}_{\text{kuad}}}{\text{SSE}_{\text{kuad}} / (n - 3)}`,
     variables: [
-      { symbolLatex: String.raw`\hat{y}_{\text{lin}}`, desc: 'Model garis lurus β₀ + β₁x (kenaikan gaji proporsional tiap tahun).' },
-      { symbolLatex: String.raw`\hat{y}_{\text{kuad}}`, desc: 'Model lengkung c₀ + c₁x + c₂x² untuk mendeteksi pelambatan (c₂ < 0).' },
-      { symbolLatex: String.raw`F_{\text{dev}}`, desc: 'Uji F apakah kurva kuadratik signifikan lebih akurat dibanding garis lurus.' },
+      { symbolLatex: String.raw`R^2_{\text{lin}},\, R^2_{\text{kuad}}`, desc: 'Koefisien determinasi garis lurus vs kurva kuadratik (selisihnya ΔR²).' },
+      { symbolLatex: String.raw`F_{\text{dev}}`, desc: 'Statistik uji F apakah kurva kuadratik signifikan lebih akurat dibanding garis lurus.' },
     ],
     decisionRule:
-      'Jika p-deviasi ≥ 0,05 maka Cukup Linear. Jika p-deviasi < 0,05 dengan koefisien c₂ < 0 maka terindikasi titik jenuh karir (career plateau).',
+      'Cukup Linear bila R² ≥ 0,30 dan (p-deviasi ≥ 0,05 atau ΔR² < 0,05); Career plateau bila p-deviasi < 0,05 dengan c₂ < 0; Kurva non-linear bila p-deviasi < 0,05 dan ΔR² ≥ 0,05; Linear lemah bila R² < 0,30.',
+  },
+  regressionModel: {
+    category: 'MODEL REGRESI & SEBARAN',
+    title: 'Regresi Linear (OLS), Kuadratik & SEE',
+    formulaLatex: String.raw`\hat{y}_{\text{lin}} = \beta_0 + \beta_1 x, \quad \beta_1 = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{\sum (x_i - \bar{x})^2}, \quad \text{SEE} = \sqrt{\frac{\text{SSE}_{\text{lin}}}{n - 2}}`,
+    variables: [
+      { symbolLatex: String.raw`\beta_0,\, \beta_1`, desc: 'Intersep (ȳ − β₁x̄) dan kenaikan rata-rata gaji per tambahan 1 tahun pengalaman.' },
+      { symbolLatex: String.raw`\hat{y}_{\text{kuad}}`, desc: 'Kurva polinomial c₀ + c₁x + c₂x² untuk mendeteksi pelambatan senior (c₂ < 0).' },
+      { symbolLatex: String.raw`\text{SEE}`, desc: 'Residual Standard Error, simpangan rata-rata data aktual terhadap garis regresi linear.' },
+    ],
+    decisionRule:
+      'Semakin dekat titik observasi ke garis biru dan semakin kecil nilai SEE, semakin akurat model linear memprediksi gaji dari masa kerja.',
   },
 };

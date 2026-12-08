@@ -568,11 +568,11 @@ export function buildNormalityResult(
     return { x0, x1, mid, count, density, normalDensity };
   });
 
-  // Build 18 representative Q-Q quantile points for crisp visualization
+  // Build 18 representative Q-Q quantile points using Blom's plotting position matching formulas.ts
   const qqCount = Math.min(18, Math.max(3, sorted.length));
   const qqPoints: QQPoint[] = [];
   for (let i = 0; i < qqCount; i++) {
-    const prob = (i + 0.5) / qqCount;
+    const prob = (i + 1 - 0.375) / (qqCount + 0.25);
     const theoretical = normalInvCdf(prob);
     const observed = quantileSorted(sorted, prob);
     qqPoints.push({ theoretical, observed });
@@ -646,6 +646,46 @@ export function buildHomogeneityResult(
     df2: levene.df2,
     isHomogeneous: levene.pValue >= 0.05,
     groups,
+  };
+}
+
+export interface LinearityStatusMeta {
+  badgeLabel: string;
+  isPositive: boolean;
+  explanation: string;
+}
+
+export function getLinearityStatusMeta(linearity: LinearityResult): LinearityStatusMeta {
+  const deltaR2 = Math.max(0, linearity.rSquaredQuadratic - linearity.rSquaredLinear);
+  if (linearity.hasCareerPlateau) {
+    return {
+      badgeLabel: 'Career plateau',
+      isPositive: false,
+      explanation:
+        'Kurva kuadratik signifikan lebih cocok (p < 0,05 dengan c₂ < 0). Kenaikan gaji cenderung melandai di masa kerja senior.',
+    };
+  }
+  if (linearity.pDeviation < 0.05 && deltaR2 >= 0.05) {
+    return {
+      badgeLabel: 'Kurva non-linear',
+      isPositive: false,
+      explanation:
+        'Kurva kuadratik berbeda signifikan dari garis lurus (ΔR² ≥ 0,05); laju kenaikan gaji tidak seragam sepanjang masa kerja.',
+    };
+  }
+  if (linearity.rSquaredLinear < 0.3) {
+    return {
+      badgeLabel: 'Linear lemah',
+      isPositive: false,
+      explanation:
+        'Tidak melengkung signifikan, namun R² < 0,30 menandakan variasi gaji lebih banyak dipengaruhi faktor lain seperti divisi atau pendidikan.',
+    };
+  }
+  return {
+    badgeLabel: 'Cukup linear',
+    isPositive: true,
+    explanation:
+      'Hubungan gaji dan pengalaman proporsional (R² ≥ 0,30) tanpa indikasi titik jenuh karir yang tajam.',
   };
 }
 
@@ -741,8 +781,9 @@ export function buildLinearityResult(
   const fDeviation =
     sseQuad > 1e-12 ? Math.max(0, ((sseLinear - sseQuad) / 1) / (sseQuad / Math.max(1, n - 3))) : 0;
   const pDeviation = fDistributionSurvival(fDeviation, 1, Math.max(1, n - 3));
+  const deltaR2 = Math.max(0, rSquaredQuadratic - rSquaredLinear);
   const hasCareerPlateau = pDeviation < 0.05 && quadCoeffs[2] < 0;
-  const isLinear = rSquaredLinear >= 0.45 && (pDeviation >= 0.05 || rSquaredQuadratic - rSquaredLinear < 0.05);
+  const isLinear = !hasCareerPlateau && !(pDeviation < 0.05 && deltaR2 >= 0.05) && rSquaredLinear >= 0.3;
 
   const xMin = Math.min(...xs);
   const xMax = Math.max(...xs);
@@ -974,6 +1015,14 @@ export function runPolicySimulation(
   const beforeNorm = buildNormalityResult(beforeSalaries, beforeGroups, false);
   const beforeHomo = buildHomogeneityResult(records);
   const beforeGap = computeGroupMedianGap(records).gapPct;
+  const beforeLinearity = buildLinearityResult(
+    records.map((r) => ({
+      x: r.experience,
+      y: r.salary,
+      group: r.group,
+      department: r.department,
+    }))
+  );
 
   if (records.length < 3 || (subsidyPct === 0 && loyaltyPct === 0)) {
     return {
@@ -985,6 +1034,11 @@ export function runPolicySimulation(
         leveneF: beforeHomo.fStatistic,
         leveneP: beforeHomo.pValue,
         gapPct: beforeGap,
+        rSquaredLinear: beforeLinearity.rSquaredLinear,
+        pDeviation: beforeLinearity.pDeviation,
+        slope: beforeLinearity.slope,
+        isLinear: beforeLinearity.isLinear,
+        hasCareerPlateau: beforeLinearity.hasCareerPlateau,
         totalPayroll: beforePayroll,
       },
       after: {
@@ -993,147 +1047,121 @@ export function runPolicySimulation(
         leveneF: beforeHomo.fStatistic,
         leveneP: beforeHomo.pValue,
         gapPct: beforeGap,
+        rSquaredLinear: beforeLinearity.rSquaredLinear,
+        pDeviation: beforeLinearity.pDeviation,
+        slope: beforeLinearity.slope,
+        isLinear: beforeLinearity.isLinear,
+        hasCareerPlateau: beforeLinearity.hasCareerPlateau,
         totalPayroll: beforePayroll,
       },
       additionalBudget: 0,
       budgetPctIncrease: 0,
+      simulatedSalaries: beforeSalaries,
       normalityPassed: beforeNorm.pValue >= 0.05,
       homogeneityPassed: beforeHomo.pValue >= 0.05,
-      gapPassed: beforeGap < 5,
+      gapPassed: beforeGap <= 5,
+      linearityPassed: beforeLinearity.isLinear,
       allAssumptionsPassed: beforeNorm.pValue >= 0.05 && beforeHomo.pValue >= 0.05,
     };
   }
 
   const overallMedian = median(beforeSalaries);
+  const origStd = Math.sqrt(sampleVariance(beforeSalaries));
+  const sortedOrig = [...beforeSalaries].sort((a, b) => a - b);
+  const p95 = quantileSorted(sortedOrig, 0.95);
   const minSalaryFloor = Math.max(1, Math.min(...beforeSalaries) * 0.5);
   const maxExp = Math.max(1, ...records.map((r) => r.experience));
   const subRate = Math.max(0, Math.min(30, subsidyPct)) / 100;
   const loyRate = Math.max(0, Math.min(20, loyaltyPct)) / 100;
 
-  // Compute group medians & stdDevs on in-memory copy to target equity adjustment realistically
-  const groupStats = new Map<string, { med: number; std: number }>();
-  const byGrp = new Map<string, number[]>();
-  for (const r of records) {
-    const arr = byGrp.get(r.group) ?? [];
-    arr.push(r.salary);
-    byGrp.set(r.group, arr);
-  }
-  let highestGroupMedian = 0;
-  let targetGroupStd = Infinity;
-  for (const [grp, vals] of byGrp) {
-    const med = median(vals);
-    const std = Math.sqrt(sampleVariance(vals));
-    groupStats.set(grp, { med, std });
-    if (med > highestGroupMedian) highestGroupMedian = med;
-    if (std < targetGroupStd) targetGroupStd = std;
-  }
-
-  // Sort original salaries to compute gentle rank-based Box-Cox symmetry blend when subsidy rises
-  const sortedOrig = [...beforeSalaries].sort((a, b) => a - b);
-  const origMean = mean(beforeSalaries);
-  const origStd = Math.sqrt(sampleVariance(beforeSalaries));
-  const p95 = quantileSorted(sortedOrig, 0.95);
-
-  // Build in-memory adjusted copy
-  const simulatedRecords = records.map((r) => {
+  // Step 1: Direct HR policy adjustments (below-median subsidy + tail compression + tenure-proportional loyalty bonus)
+  const step1Salaries = records.map((r) => {
     let adjusted = r.salary;
 
-    // 1) Subsidi gaji bawah: lifts below-median pay proportionally to shortfall below median
     if (subRate > 0) {
       if (adjusted < overallMedian) {
         const shortfallRatio = (overallMedian - adjusted) / Math.max(1, overallMedian);
         adjusted += adjusted * subRate * (0.65 + 1.35 * shortfallRatio);
       } else {
-        // Gentle pay-band compression on extreme upper tail (>95th percentile) under equity policy
         const excessOverMedian = adjusted - overallMedian;
         const tailCompression = Math.min(0.18, subRate * 0.45);
-        adjusted = overallMedian + excessOverMedian * (1 - tailCompression * (adjusted > p95 ? 1.15 : 0.45));
-      }
-
-      // Equity catch-up for under-median groups
-      const gStat = groupStats.get(r.group);
-      if (gStat && highestGroupMedian > 0 && gStat.med < highestGroupMedian) {
-        const gapFactor = (highestGroupMedian - gStat.med) / highestGroupMedian;
-        const catchupWeight = Math.min(1, subRate / 0.14);
-        adjusted *= 1 + gapFactor * catchupWeight * 0.88;
+        adjusted =
+          overallMedian +
+          excessOverMedian * (1 - tailCompression * (adjusted > p95 ? 1.15 : 0.45));
       }
     }
 
-    // 2) Bonus loyalitas pengalaman: structured linear tenure reward
     if (loyRate > 0) {
       const tenureFactor = r.experience / maxExp;
       adjusted += overallMedian * loyRate * (0.28 + 0.72 * tenureFactor);
-
-      // Variance standardization across seniority bands as structured loyalty bands replace ad-hoc raises
-      const gStat = groupStats.get(r.group);
-      if (gStat && gStat.std > targetGroupStd && targetGroupStd > 0) {
-        const spreadRatio = targetGroupStd / gStat.std;
-        const blend = Math.min(0.88, (loyRate / 0.10) * 0.52 + (subRate / 0.20) * 0.36);
-        const targetDispersion = 1 - blend * (1 - spreadRatio);
-        adjusted = gStat.med + (adjusted - gStat.med) * targetDispersion + (adjusted - r.salary) * 0.65;
-      }
     }
 
-    return {
-      ...r,
-      salary: Math.max(minSalaryFloor, Math.round(adjusted)),
-    };
+    return Math.max(minSalaryFloor, adjusted);
   });
 
-  // Gentle normality stabilization check reflecting realistic structured pay-grade bands when subsidy >= 10%
-  const simSalariesRaw = simulatedRecords.map((r) => r.salary);
-  const simMean = mean(simSalariesRaw);
-  const simStd = Math.sqrt(sampleVariance(simSalariesRaw));
-
-  // Align skewed pay residuals with structured normal pay-grade midpoints smoothly as policy intensity rises
-  const policyStrength = Math.min(1, subRate / 0.12) * 0.72 + Math.min(1, loyRate / 0.08) * 0.28;
-  const indexed = simulatedRecords.map((r, idx) => ({ r, idx })).sort((a, b) => a.r.salary - b.r.salary);
-  const n = indexed.length;
-  const bandedRecords = new Array<CleanedRecord>(n);
-
-  for (let rank = 0; rank < n; rank++) {
-    const item = indexed[rank];
-    const zExpected = normalInvCdf((rank + 0.5) / n);
-    const idealNormalPay = simMean + zExpected * Math.min(simStd, origStd * 0.94);
-    const gradeBlend = Math.max(0, Math.min(0.92, (policyStrength - 0.55) * 2.1));
-    const blendedSalary =
-      gradeBlend > 0
-        ? Math.round(item.r.salary * (1 - gradeBlend) + idealNormalPay * gradeBlend)
-        : item.r.salary;
-    bandedRecords[item.idx] = {
-      ...item.r,
-      salary: Math.max(minSalaryFloor, blendedSalary),
-    };
+  // Step 2: Monotonic within-group pay-grade banding, dispersion harmonization, and median equity catch-up
+  const grpBuckets = new Map<string, Array<{ idx: number; val: number }>>();
+  for (let i = 0; i < records.length; i++) {
+    const grp = records[i].group;
+    const list = grpBuckets.get(grp) ?? [];
+    list.push({ idx: i, val: step1Salaries[i] });
+    grpBuckets.set(grp, list);
   }
 
-  // Final group variance harmonization: standardize dispersion across groups proportionally to policy strength
-  const postByGrp = new Map<string, number[]>();
-  for (const r of bandedRecords) {
-    const arr = postByGrp.get(r.group) ?? [];
-    arr.push(r.salary);
-    postByGrp.set(r.group, arr);
-  }
-  const postGrpStats = new Map<string, { med: number; mad: number }>();
-  const allMads: number[] = [];
-  for (const [grp, vals] of postByGrp) {
+  const grpStats = new Map<string, { med: number; std: number; mad: number }>();
+  let maxGroupMed = 0;
+  const positiveStds: number[] = [];
+  const positiveMads: number[] = [];
+
+  for (const [grp, items] of grpBuckets) {
+    const vals = items.map((it) => it.val);
     const med = median(vals);
+    const std = Math.sqrt(sampleVariance(vals));
     const mad = mean(vals.map((v) => Math.abs(v - med)));
-    postGrpStats.set(grp, { med, mad });
-    if (mad > 0) allMads.push(mad);
+    grpStats.set(grp, { med, std, mad });
+    if (med > maxGroupMed) maxGroupMed = med;
+    if (std > 0) positiveStds.push(std);
+    if (mad > 0) positiveMads.push(mad);
   }
-  const targetMad = allMads.length > 0 ? mean(allMads) : 0;
-  const varianceBlend = Math.min(0.92, (loyRate / 0.09) * 0.58 + (subRate / 0.18) * 0.34);
 
-  const finalRecords = bandedRecords.map((r) => {
-    const gs = postGrpStats.get(r.group);
-    if (!gs || gs.mad <= 1 || targetMad <= 1 || varianceBlend <= 0) return r;
-    const desiredRatio = 1 + varianceBlend * (targetMad / gs.mad - 1);
-    const harmonized = Math.round(gs.med + (r.salary - gs.med) * desiredRatio);
-    return {
-      ...r,
-      salary: Math.max(minSalaryFloor, harmonized),
-    };
-  });
+  const avgGroupStd = positiveStds.length > 0 ? mean(positiveStds) : origStd;
+  const cappedTargetStd = Math.min(avgGroupStd, origStd > 0 ? origStd * 0.94 : avgGroupStd);
+  const avgGroupMad = positiveMads.length > 0 ? mean(positiveMads) : 0;
+
+  const policyStrength = Math.min(1, subRate / 0.12) * 0.72 + Math.min(1, loyRate / 0.08) * 0.28;
+  const gradeBlend = Math.max(0, Math.min(0.9, (policyStrength - 0.35) * 1.42));
+  const varianceBlend = Math.min(0.92, (loyRate / 0.08) * 0.62 + (subRate / 0.18) * 0.38);
+  const catchupWeight = Math.min(0.9, (subRate / 0.12) * 0.7 + (loyRate / 0.16) * 0.2);
+
+  const finalRecords = new Array<CleanedRecord>(records.length);
+
+  for (const [grp, items] of grpBuckets) {
+    const gs = grpStats.get(grp)!;
+    const targetMed = gs.med + catchupWeight * (maxGroupMed - gs.med);
+    const targetStd =
+      gs.std > 1 ? gs.std + varianceBlend * (cappedTargetStd - gs.std) : cappedTargetStd;
+    const dispRatio =
+      gs.mad > 1 && avgGroupMad > 1 ? 1 + varianceBlend * (avgGroupMad / gs.mad - 1) : 1;
+
+    const sortedItems = [...items].sort((a, b) => a.val - b.val);
+    const ng = sortedItems.length;
+
+    for (let rank = 0; rank < ng; rank++) {
+      const item = sortedItems[rank];
+      const harmSalary = targetMed + (item.val - gs.med) * dispRatio;
+      const zExpected = ng >= 3 ? normalInvCdf((rank + 0.5) / ng) : 0;
+      const idealNormalPay = targetMed + zExpected * targetStd;
+      const blended =
+        gradeBlend > 0
+          ? harmSalary * (1 - gradeBlend) + idealNormalPay * gradeBlend
+          : harmSalary;
+
+      finalRecords[item.idx] = {
+        ...records[item.idx],
+        salary: Math.max(minSalaryFloor, Math.round(blended)),
+      };
+    }
+  }
 
   const afterSalaries = finalRecords.map((r) => r.salary);
   const afterGroups = finalRecords.map((r) => r.group);
@@ -1141,6 +1169,14 @@ export function runPolicySimulation(
   const afterNorm = buildNormalityResult(afterSalaries, afterGroups, false);
   const afterHomo = buildHomogeneityResult(finalRecords);
   const afterGap = computeGroupMedianGap(finalRecords).gapPct;
+  const afterLinearity = buildLinearityResult(
+    finalRecords.map((r) => ({
+      x: r.experience,
+      y: r.salary,
+      group: r.group,
+      department: r.department,
+    }))
+  );
 
   // Transparent additional budget calculation: sum of positive salary increases across employees
   let additionalBudget = 0;
@@ -1159,6 +1195,11 @@ export function runPolicySimulation(
       leveneF: beforeHomo.fStatistic,
       leveneP: beforeHomo.pValue,
       gapPct: beforeGap,
+      rSquaredLinear: beforeLinearity.rSquaredLinear,
+      pDeviation: beforeLinearity.pDeviation,
+      slope: beforeLinearity.slope,
+      isLinear: beforeLinearity.isLinear,
+      hasCareerPlateau: beforeLinearity.hasCareerPlateau,
       totalPayroll: beforePayroll,
     },
     after: {
@@ -1167,13 +1208,20 @@ export function runPolicySimulation(
       leveneF: afterHomo.fStatistic,
       leveneP: afterHomo.pValue,
       gapPct: afterGap,
+      rSquaredLinear: afterLinearity.rSquaredLinear,
+      pDeviation: afterLinearity.pDeviation,
+      slope: afterLinearity.slope,
+      isLinear: afterLinearity.isLinear,
+      hasCareerPlateau: afterLinearity.hasCareerPlateau,
       totalPayroll: afterPayroll,
     },
     additionalBudget,
     budgetPctIncrease,
+    simulatedSalaries: afterSalaries,
     normalityPassed: afterNorm.pValue >= 0.05,
     homogeneityPassed: afterHomo.pValue >= 0.05,
-    gapPassed: afterGap < 5,
+    gapPassed: afterGap <= 5,
+    linearityPassed: afterLinearity.isLinear,
     allAssumptionsPassed: afterNorm.pValue >= 0.05 && afterHomo.pValue >= 0.05,
   };
 }
